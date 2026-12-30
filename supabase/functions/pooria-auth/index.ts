@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { action, username, password, full_name, role } = body;
+    const { action, username, password, full_name, role, phone } = body;
     const name = String(username || "").trim().toLowerCase();
 
     if (action === "login") {
@@ -70,8 +70,15 @@ Deno.serve(async (req) => {
       if (manager?.role !== "admin")
         return reply({ error: "فقط مدیر مجاز است" }, 403);
 
-      if (!/^[a-z0-9._-]{3,32}$/.test(name) ||
-          !full_name || !password || password.length < 6 ||
+      const cleanName = String(full_name || "").trim();
+      const cleanPhone = phone == null || String(phone).trim() === ""
+        ? null
+        : String(phone).trim();
+
+      if (!/^[a-z0-9][a-z0-9_-]{2,31}$/.test(name) ||
+          !cleanName || cleanName.length > 200 ||
+          (cleanPhone !== null && cleanPhone.length > 64) ||
+          typeof password !== "string" || password.length < 12 ||
           !["player", "referee"].includes(role))
         return reply({ error: "اطلاعات حساب معتبر نیست" }, 400);
 
@@ -86,19 +93,46 @@ Deno.serve(async (req) => {
       if (error || !created.user)
         return reply({ error: error?.message || "ساخت حساب ناموفق بود" }, 400);
 
-      const { error: saveError } = await db.from("profiles").insert({
-        id: created.user.id,
-        full_name,
+      const userId = created.user.id;
+
+      const { error: profileError } = await db.from("profiles").insert({
+        id: userId,
+        full_name: cleanName,
         username: name,
         role,
+        phone: cleanPhone,
       });
 
-      if (saveError) {
-        await db.auth.admin.deleteUser(created.user.id);
-        return reply({ error: saveError.message }, 400);
+      if (profileError) {
+        const authCleanup = await db.auth.admin.deleteUser(userId);
+        console.error("POORIA profile provisioning failed", {
+          authCleanupSucceeded: !authCleanup.error,
+        });
+        return reply({ error: "ساخت پروفایل ناموفق بود؛ وضعیت پاک‌سازی بررسی شود" }, 500);
       }
 
-      return reply({ success: true });
+      if (role === "player") {
+        const { error: playerError } = await db.from("players").insert({
+          profile_id: userId,
+          full_name: cleanName,
+          phone: cleanPhone,
+          is_guest: false,
+        });
+
+        if (playerError) {
+          const profileCleanup = await db.from("profiles").delete().eq("id", userId);
+          const authCleanup = await db.auth.admin.deleteUser(userId);
+          console.error("POORIA player provisioning failed", {
+            profileCleanupSucceeded: !profileCleanup.error,
+            authCleanupSucceeded: !authCleanup.error,
+          });
+          return reply({
+            error: "ساخت رکورد بازیکن ناموفق بود؛ وضعیت پاک‌سازی بررسی شود",
+          }, 500);
+        }
+      }
+
+      return reply({ success: true, user_id: userId, username: name, role });
     }
 
     return reply({ error: "عملیات ناشناخته" }, 400);
