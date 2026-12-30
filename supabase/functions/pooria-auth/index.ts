@@ -1,0 +1,103 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const reply = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS")
+    return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const db = createClient(url, service, { auth: { persistSession: false } });
+
+  try {
+    const body = await req.json();
+    const { action, username, password, full_name, role } = body;
+    const name = String(username || "").trim().toLowerCase();
+
+    if (action === "login") {
+      const { data: profile } = await db.from("profiles")
+        .select("id,full_name,role,username")
+        .ilike("username", name).maybeSingle();
+
+      if (!profile) return reply({ error: "نام کاربری یا رمز اشتباه است" }, 401);
+
+      const { data: authUser } = await db.auth.admin.getUserById(profile.id);
+      if (!authUser?.user?.email)
+        return reply({ error: "حساب ورود این کاربر کامل نیست" }, 401);
+
+      const client = createClient(url, anon);
+      const { data, error } = await client.auth.signInWithPassword({
+        email: authUser.user.email,
+        password,
+      });
+      if (error) return reply({ error: "نام کاربری یا رمز اشتباه است" }, 401);
+
+      return reply({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+        user: profile,
+      });
+    }
+
+    if (action === "create_member") {
+      const token = req.headers.get("Authorization")?.replace("Bearer ", "");
+      if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
+
+      const client = createClient(url, anon);
+      const { data: caller } = await client.auth.getUser(token);
+      if (!caller.user) return reply({ error: "نشست معتبر نیست" }, 401);
+
+      const { data: manager } = await db.from("profiles")
+        .select("role").eq("id", caller.user.id).maybeSingle();
+      if (manager?.role !== "admin")
+        return reply({ error: "فقط مدیر مجاز است" }, 403);
+
+      if (!/^[a-z0-9._-]{3,32}$/.test(name) ||
+          !full_name || !password || password.length < 6 ||
+          !["player", "referee"].includes(role))
+        return reply({ error: "اطلاعات حساب معتبر نیست" }, 400);
+
+      const { data: exists } = await db.from("profiles")
+        .select("id").ilike("username", name).maybeSingle();
+      if (exists) return reply({ error: "این نام کاربری قبلاً ثبت شده" }, 409);
+
+      const email = crypto.randomUUID() + "@accounts.pooriafc.invalid";
+      const { data: created, error } = await db.auth.admin.createUser({
+        email, password, email_confirm: true,
+      });
+      if (error || !created.user)
+        return reply({ error: error?.message || "ساخت حساب ناموفق بود" }, 400);
+
+      const { error: saveError } = await db.from("profiles").insert({
+        id: created.user.id,
+        full_name,
+        username: name,
+        role,
+      });
+
+      if (saveError) {
+        await db.auth.admin.deleteUser(created.user.id);
+        return reply({ error: saveError.message }, 400);
+      }
+
+      return reply({ success: true });
+    }
+
+    return reply({ error: "عملیات ناشناخته" }, 400);
+  } catch {
+    return reply({ error: "خطای سرور" }, 500);
+  }
+});
