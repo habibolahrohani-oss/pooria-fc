@@ -108,5 +108,57 @@ function delMatch(id){db.matches=db.matches.filter(m=>m.id!==id);save()}
 function renderReports(){const pres=db.sessions.reduce((n,s)=>n+s.attendance.filter(a=>a.status==='present').length,0),abs=db.sessions.reduce((n,s)=>n+s.attendance.filter(a=>a.status==='absent').length,0),money=db.payments.reduce((n,p)=>n+p.amount,0);$('reports').innerHTML=`<div class="grid"><div class="stat"><span class="muted">${lang==='fa'?'حضورهای ثبت‌شده':'Present records'}</span><b>${pres}</b></div><div class="stat"><span class="muted">${lang==='fa'?'غیبت‌های ثبت‌شده':'Absences'}</span><b>${abs}</b></div><div class="stat"><span class="muted">${lang==='fa'?'تعداد مسابقات':'Matches'}</span><b>${db.matches.length}</b></div><div class="stat"><span class="muted">${lang==='fa'?'کل پرداختی':'Total payments'}</span><b>${money.toLocaleString('en-US')}</b></div></div><div class="card"><h2>${lang==='fa'?'خروجی اطلاعات':'Export data'}</h2><p class="muted">${lang==='fa'?'دریافت نسخه پشتیبان JSON از تمام اطلاعات ثبت‌شده.':'Download a JSON backup of all stored data.'}</p><button onclick="backup()">دانلود پشتیبان JSON</button></div>`}
 function backup(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pooria-fc-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function renderMyPanel(){const mine=user.role==='player'?db.sessions.map(s=>({date:s.date,title:s.title,status:s.attendance.find(a=>a.id===user.id)?.status})).filter(x=>x.status):[];const pays=db.payments.filter(p=>p.uid===user.id),m=db.matches.filter(x=>x.ref===user.name);$('myPanel').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'اطلاعات حساب':'Account details'}</h2><p>${esc(user.name)}</p><p class="muted">${T(user.role)} · ${user.role==='player'?T(user.team):T(user.refRole)}</p></div><div class="card"><h2>${lang==='fa'?'سوابق حضور من':'My attendance'}</h2>${mine.map(x=>`<p>${esc(x.date)} · ${esc(x.title)} · <span class="success">${T(x.status==='present'?'attendance':'absent')}</span></p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'پرداخت‌های من':'My payments'}</h2>${pays.map(p=>`<p>${esc(p.date)} · ${Number(p.amount).toLocaleString('en-US')} تومان</p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'گزارش‌های داوری':'Referee reports'}</h2>${m.map(x=>`<p>${esc(x.date)} · ${esc(x.result)} · ${esc(x.report)}</p>`).join('')||'—'}</div></div>`}
+
+// POORIA FC update 1: secret MVP voting (local prototype layer).
+function pooriaMatchVotes(match){if(!match.mvpVotes||typeof match.mvpVotes!=='object')match.mvpVotes={};return match.mvpVotes}
+function pooriaMvpWinner(match){
+ const counts={};Object.values(pooriaMatchVotes(match)).forEach(pid=>{counts[pid]=(counts[pid]||0)+1});
+ const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+ if(!ranked.length)return null;
+ const top=ranked[0][1], winners=ranked.filter(x=>x[1]===top);
+ return winners.length===1?{id:winners[0][0],votes:top,tied:false}:{id:null,votes:top,tied:true};
+}
+function pooriaVoteCard(match){
+ const players=db.users.filter(x=>x.role==='player'&&x.active);
+ const votes=pooriaMatchVotes(match), voted=!!(user&&votes[user.id]), closed=!!match.mvpClosed;
+ const total=Object.keys(votes).length, winner=pooriaMvpWinner(match);
+ const result=closed?(winner&&!winner.tied?players.find(p=>p.id===winner.id)?.name||'—':winner?.tied?(lang==='fa'?'مساوی در رأی‌ها':'Vote tied'):(lang==='fa'?'بدون رأی':'No votes')):null;
+ return `<div class="card" style="margin-top:12px;border:1px solid var(--line)">
+ <h3>${lang==='fa'?'🏆 رأی‌گیری بهترین بازیکن':'🏆 Player of the Match vote'}</h3>
+ <p class="muted">${closed?(lang==='fa'?'رأی‌گیری بسته شده است':'Voting is closed'):(lang==='fa'?'رأی شما محرمانه است؛ هر بازیکن فقط یک بار می‌تواند رأی بدهد.':'Your vote is secret. Each player can vote once.')} · ${lang==='fa'?'تعداد رأی‌ها':'Votes'}: ${total}</p>
+ ${closed?`<p><b>${lang==='fa'?'بهترین بازیکن: ':'MVP: '}${esc(result||'—')}</b></p>`:user?.role==='player'?(voted?`<p class="success">${lang==='fa'?'رأی شما ثبت شده است. امکان تغییر رأی وجود ندارد.':'Your vote is recorded and cannot be changed.'}</p>`:`<div class="formrow"><select id="mvp-${esc(match.id)}"><option value="">${lang==='fa'?'انتخاب بازیکن':'Select a player'}</option>${players.filter(p=>p.id!==user.id).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button type="button" onclick="pooriaCastMvp('${esc(match.id)}')">${lang==='fa'?'ثبت رأی محرمانه':'Submit secret vote'}</button></div>`):`<p class="muted">${lang==='fa'?'برای رأی دادن باید با حساب بازیکن وارد شوید.':'Sign in as a player to vote.'}</p>`}
+ ${closed&&winner&&!winner.tied?`<p class="muted">${lang==='fa'?'تعداد رأی برنده':'Winning votes'}: ${winner.votes}</p>`:''}
+ </div>`;
+}
+function pooriaCastMvp(matchId){
+ if(!user||user.role!=='player'){alert(lang==='fa'?'فقط بازیکنان می‌توانند رأی بدهند.':'Only players can vote.');return}
+ const match=db.matches.find(m=>m.id===matchId);if(!match||match.mvpClosed)return;
+ const votes=pooriaMatchVotes(match);if(votes[user.id]){alert(lang==='fa'?'قبلاً رأی داده‌اید.':'You have already voted.');return}
+ const select=$('mvp-'+matchId),candidate=select?.value;
+ if(!candidate||candidate===user.id||!db.users.some(p=>p.id===candidate&&p.role==='player'&&p.active)){alert(lang==='fa'?'یک بازیکن معتبر انتخاب کنید.':'Choose a valid player.');return}
+ votes[user.id]=candidate;save();
+}
+function pooriaCloseMvp(matchId){
+ if(!user||user.role!=='manager')return;
+ const match=db.matches.find(m=>m.id===matchId);if(!match)return;
+ match.mvpClosed=true;save();
+}
+function renderMatches(){
+ const players=db.users.filter(x=>x.role==='player'&&x.active);
+ $('matches').innerHTML=`<div class="card"><h2>${lang==='fa'?'ثبت گزارش مسابقه':'Record match report'}</h2><form onsubmit="addMatch(event)"><div class="formrow"><div><label>${T('date')}</label><input name="date" type="date" required></div><div><label>${T('result')}</label><input name="result" placeholder="۳ - ۲" required></div><div><label>${lang==='fa'?'تیم برنده':'Winning team'}</label><select name="winner"><option value="black">${T('black')}</option><option value="white">${T('white')}</option><option value="draw">${lang==='fa'?'مساوی':'Draw'}</option></select></div><div><label>${lang==='fa'?'داور مسئول':'Center referee'}</label><select name="ref">${db.users.filter(x=>x.role==='referee').map(x=>`<option>${esc(x.name)}</option>`).join('')}</select></div></div><label>${T('report')}</label><textarea name="report" rows="3"></textarea><div class="formrow"><div><label>${T('goals')} / ${T('assists')}</label><input name="stats" placeholder="نام: ۲ گل، ۱ پاس گل"></div><div><label>${T('yellow')} / ${T('red')}</label><input name="cards" placeholder="نام بازیکن و نوع کارت"></div></div><button style="margin-top:12px">${T('save')}</button></form></div>
+ ${db.matches.map(m=>`<div class="card" style="margin-top:12px"><b>${esc(m.date)} · ${T(m.winner)} · ${esc(m.result)}</b><p class="muted">${lang==='fa'?'داور: ':'Referee: '}${esc(m.ref)}</p><p>${esc(m.report)}</p><p class="muted">${esc(m.stats)} · ${esc(m.cards)}</p>${pooriaVoteCard(m)}<div class="actions"><button class="small secondary" onclick="pooriaCloseMvp('${esc(m.id)}')" ${m.mvpClosed?'disabled':''}>${lang==='fa'?'بستن رأی‌گیری و اعلام نتیجه':'Close voting & publish result'}</button><button class="small danger" onclick="delMatch('${esc(m.id)}')">${T('delete')}</button></div></div>`).join('')}`;
+}
+function addMatch(e){
+ e.preventDefault();const f=new FormData(e.target);
+ db.matches.unshift({id:'m'+Date.now(),date:f.get('date'),result:f.get('result'),winner:f.get('winner'),ref:f.get('ref'),report:f.get('report'),stats:f.get('stats'),cards:f.get('cards'),mvpVotes:{},mvpClosed:false});
+ save();
+}
+function renderMyPanel(){
+ const mine=user.role==='player'?db.sessions.map(s=>({date:s.date,title:s.title,status:s.attendance.find(a=>a.id===user.id)?.status})).filter(x=>x.status):[];
+ const pays=db.payments.filter(p=>p.uid===user.id),m=db.matches.filter(x=>x.ref===user.name);
+ $('myPanel').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'اطلاعات حساب':'Account details'}</h2><p>${esc(user.name)}</p><p class="muted">${T(user.role)} · ${user.role==='player'?T(user.team):T(user.refRole)}</p></div><div class="card"><h2>${lang==='fa'?'سوابق حضور من':'My attendance'}</h2>${mine.map(x=>`<p>${esc(x.date)} · ${esc(x.title)} · <span class="success">${T(x.status==='present'?'attendance':'absent')}</span></p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'پرداخت‌های من':'My payments'}</h2>${pays.map(p=>`<p>${esc(p.date)} · ${Number(p.amount).toLocaleString('en-US')} تومان</p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'گزارش‌های داوری':'Referee reports'}</h2>${m.map(x=>`<p>${esc(x.date)} · ${esc(x.result)} · ${esc(x.report)}</p>`).join('')||'—'}</div></div>
+ ${user.role==='player'?db.matches.map(match=>`<div class="card" style="margin-top:12px"><b>${esc(match.date)} · ${esc(match.result)}</b>${pooriaVoteCard(match)}</div>`).join(''):''}`;
+}
+
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
