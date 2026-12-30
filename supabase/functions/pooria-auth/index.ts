@@ -17,9 +17,14 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
 
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-  const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const url = Deno.env.get("SUPABASE_URL");
+  const secretMap = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+  const publishableMap = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}");
+  const service = secretMap.default;
+  const anon = publishableMap.default;
+  if (!url || !service || !anon) {
+    return reply({ error: "Server authentication keys are not configured" }, 503);
+  }
   const db = createClient(url, service, { auth: { persistSession: false } });
 
   try {
