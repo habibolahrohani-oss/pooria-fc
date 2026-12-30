@@ -15,8 +15,6 @@ create table if not exists public.match_votes (
   created_at timestamptz not null default now(),
   constraint match_votes_one_vote_per_player_per_session
     unique (session_id, voter_profile_id),
-  constraint match_votes_no_self_vote
-    check (voter_profile_id is not null)
 );
 
 alter table public.match_votes enable row level security;
@@ -39,9 +37,14 @@ with check (
       and s.mvp_closed = false
   )
   and exists (
-    select 1 from public.players candidate
+    select 1
+    from public.players candidate
+    join public.attendance candidate_attendance
+      on candidate_attendance.player_id = candidate.id
     where candidate.id = match_votes.candidate_player_id
-      and candidate.profile_id <> auth.uid()
+      and candidate.profile_id is distinct from auth.uid()
+      and candidate_attendance.session_id = match_votes.session_id
+      and candidate_attendance.status = 'present'
   )
 );
 
