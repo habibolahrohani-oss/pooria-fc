@@ -14,7 +14,7 @@ create table if not exists public.match_votes (
   candidate_player_id uuid not null references public.players(id) on delete cascade,
   created_at timestamptz not null default now(),
   constraint match_votes_one_vote_per_player_per_session
-    unique (session_id, voter_profile_id),
+    unique (session_id, voter_profile_id)
 );
 
 alter table public.match_votes enable row level security;
