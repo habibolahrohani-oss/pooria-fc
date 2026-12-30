@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -33,6 +33,10 @@ Deno.serve(async (req) => {
     const name = String(username || "").trim().toLowerCase();
 
     if (action === "login") {
+      if (typeof password !== "string" || password.length === 0 ||
+          !/^[a-z0-9][a-z0-9_-]{2,31}$/.test(name)) {
+        return reply({ error: "نام کاربری یا رمز اشتباه است" }, 401);
+      }
       const { data: profile } = await db.from("profiles")
         .select("id,full_name,role,username")
         .ilike("username", name).maybeSingle();
