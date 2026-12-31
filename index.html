@@ -21,16 +21,17 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{p
 .notice{padding:11px;border-radius:10px;background:#263650;color:#d9e4f5;font-size:12px;margin:12px 0}
 footer{padding:24px;text-align:center;color:var(--muted);font-size:11px}
 @media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)}.cols{grid-template-columns:1fr}.wrap{padding:13px}.stat{padding:12px}.stat b{font-size:21px}}
-@media(max-width:430px){header{padding:14px}.formrow{grid-template-columns:1fr}.brand{font-size:19px}}
-</style></head>
+.tactics-wrap{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.tactic-card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:14px}.pitch{background:repeating-linear-gradient(0deg,#17613f 0,#17613f 48px,#1b7049 48px,#1b7049 96px);border:2px solid #d7e8d9;border-radius:12px;padding:12px;min-height:360px;display:flex;flex-direction:column;justify-content:space-around;position:relative}.pitch:before{content:'';position:absolute;left:8%;right:8%;top:50%;border-top:1px solid #d7e8d9;opacity:.7}.pitch-row{display:flex;justify-content:space-evenly;gap:5px;position:relative;z-index:1}.pitch-slot{min-width:48px;max-width:85px;min-height:42px;padding:5px 4px;border-radius:8px;background:#f3f5f1;color:#17251d;text-align:center;font-size:10px;box-shadow:0 2px 5px #0005}.pitch-slot b{display:block;font-size:9px;color:#35674b}.pitch-slot span{display:block;font-weight:700;overflow-wrap:anywhere}.position-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}.position-row{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;font-size:12px}.db-status{font-size:11px;padding:5px 9px;border-radius:20px;background:#263650;color:#d9e4f5}.db-status.ok{color:#5bd6a7}.db-status.err{color:#f3c46b}@media(max-width:800px){.tactics-wrap{grid-template-columns:1fr}.position-list{grid-template-columns:1fr 1fr}}@media(max-width:430px){header{padding:14px}.formrow{grid-template-columns:1fr}.brand{font-size:19px}}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
 <body>
-<header><div><div class="brand">POORIA <span>FC</span></div><div class="sub" id="tagline">سامانه مدیریت سانس فوتبال</div></div>
+<header><div><div class="brand">POORIA <span>FC</span></div><div id="dbStatus" class="db-status">اتصال به پایگاه داده: در حال بررسی…</div><div class="sub" id="tagline">سامانه مدیریت سانس فوتبال</div></div>
 <div class="actions"><button class="secondary small" onclick="toggleLang()" id="langBtn">English</button><button class="secondary small hidden" id="logout" onclick="logout()">خروج</button></div></header>
 <section id="loginView" class="login">
 <h2 id="loginTitle">ورود به POORIA FC</h2><p class="muted" id="loginHint">برای ورود، اطلاعات حساب خود را وارد کنید.</p>
 <label id="userLabel">نام کاربری</label><input id="username" value="admin" autocomplete="username">
 <label id="passLabel">رمز عبور</label><input id="password" type="password" value="1234" autocomplete="current-password">
-<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button></div><div class="notice" id="loginNotice">حساب آزمایشی مدیر: admin / 1234</div><div id="loginError" class="warning"></div>
+<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button></div><div class="notice" id="loginNotice">ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر</div><div id="loginError" class="warning"></div>
 </section>
 <main id="appView" class="wrap hidden">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h2 id="welcome">داشبورد مدیر</h2><div class="muted" id="roleText"></div></div><span class="pill" id="seasonLabel">فصل جاری</span></div>
@@ -43,7 +44,7 @@ footer{padding:24px;text-align:center;color:var(--muted);font-size:11px}
 <section id="matches" class="panel"></section>
 <section id="reports" class="panel"></section>
 <section id="myPanel" class="panel"></section>
-</main><footer>POORIA FC · نسخه آزمایشی محلی · اطلاعات این نسخه فقط روی همین مرورگر ذخیره می‌شود.</footer>
+</main><footer>POORIA FC · ورود و ساخت حساب از طریق Supabase · برخی بخش‌های مدیریتی هنوز محلی هستند.</footer>
 <script>
 const $=id=>document.getElementById(id);
 let lang='fa',user=null,tab='dashboard';
@@ -62,23 +63,26 @@ const fa={dashboard:'داشبورد',members:'بازیکنان و داوران',
 const en={dashboard:'Dashboard',members:'Players & Referees',sessions:'Sessions & Attendance',finance:'Tuition & Payments',matches:'Matches & Refereeing',reports:'Reports',myPanel:'My Panel',add:'Add',name:'Full name',username:'Username',password:'Password',role:'Role',player:'Player',referee:'Referee',team:'Team',black:'Black',white:'White',center:'Center referee',assistant:'Assistant referee',date:'Date',amount:'Amount (Toman)',description:'Description',attendance:'Present',absent:'Absent',guest:'Guest',active:'Active',inactive:'Inactive',actions:'Actions',save:'Save',delete:'Delete',paid:'Paid',owed:'Debt',goals:'Goals',assists:'Assists',yellow:'Yellow cards',red:'Red cards',result:'Result',opponent:'Opponent',report:'Report',create:'Create',session:'Session',status:'Status'};
 function T(k){return (lang==='fa'?fa:en)[k]||k}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function login(){
- try {
-  const un=$('username').value.trim(), pw=$('password').value;
-  let u=db.users.find(x=>x.username===un&&x.password===pw&&x.active);
-  // Recover the built-in demo manager if browser storage contains an outdated account list.
-  if(!u && un==='admin' && pw==='1234'){
-   db=freshDB(); try{localStorage.setItem('pooriafc_db',JSON.stringify(db))}catch(e){}
-   u=db.users.find(x=>x.username==='admin');
-  }
-  if(!u){$('loginError').textContent=lang==='fa'?'نام کاربری یا رمز اشتباه است. لطفاً admin و 1234 را وارد کنید.':'Invalid login. Use admin / 1234.';return}
-  user=u;$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');render();
- } catch(err) {
-  $('loginError').textContent=lang==='fa'?'خطا در اجرای برنامه. فایل را با Safari باز کنید، نه پیش‌نمایش Files.':'App error. Open this file in Safari, not Files preview.';
- }
+async function login(){
+ const un=$('username').value.trim().toLowerCase(), pw=$('password').value;
+ $('loginError').textContent='';
+ if(!pooriaSupabase){$('loginError').textContent=lang==='fa'?'اتصال به سرویس ورود برقرار نیست. صفحه را دوباره بارگذاری کنید.':'Authentication service is unavailable. Reload the page.';return}
+ if(!un||!pw){$('loginError').textContent=lang==='fa'?'نام کاربری و رمز عبور را وارد کنید.':'Enter username and password.';return}
+ $('loginBtn').disabled=true;
+ try{
+  const {data,error}=await pooriaSupabase.functions.invoke('pooria-auth',{body:{action:'login',username:un,password:pw}});
+  if(error||!data?.access_token||!data?.refresh_token||!data?.user)throw new Error(data?.error||error?.message||'Login failed');
+  const {error:sessionError}=await pooriaSupabase.auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});
+  if(sessionError)throw sessionError;
+  const profile=data.user;
+  user={id:profile.id,username:profile.username,name:profile.full_name,role:profile.role==='admin'?'manager':profile.role,active:true,team:'',refRole:'center'};
+  $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');render();
+ }catch(err){
+  $('loginError').textContent=lang==='fa'?'نام کاربری یا رمز عبور اشتباه است، یا سرویس ورود آماده نیست.':'Login failed or authentication service is not ready.';
+ }finally{$('loginBtn').disabled=false}
 }
-function logout(){user=null;$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('logout').classList.add('hidden')}
-function toggleLang(){lang=lang==='fa'?'en':'fa';document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';$('langBtn').textContent=lang==='fa'?'English':'فارسی';$('tagline').textContent=lang==='fa'?'سامانه مدیریت سانس فوتبال':'Football session management';$('loginTitle').textContent=lang==='fa'?'ورود به POORIA FC':'Sign in to POORIA FC';$('loginHint').textContent=lang==='fa'?'برای ورود، اطلاعات حساب خود را وارد کنید.':'Enter your account details.';$('userLabel').textContent=T('username');$('passLabel').textContent=T('password');$('loginBtn').textContent=lang==='fa'?'ورود':'Login';$('loginNotice').textContent=lang==='fa'?'حساب آزمایشی مدیر: admin / 1234':'Demo manager: admin / 1234';if(user)render()}
+async function logout(){try{if(pooriaSupabase)await pooriaSupabase.auth.signOut()}catch(e){}user=null;$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('logout').classList.add('hidden')}
+function toggleLang(){lang=lang==='fa'?'en':'fa';document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';$('langBtn').textContent=lang==='fa'?'English':'فارسی';$('tagline').textContent=lang==='fa'?'سامانه مدیریت سانس فوتبال':'Football session management';$('loginTitle').textContent=lang==='fa'?'ورود به POORIA FC':'Sign in to POORIA FC';$('loginHint').textContent=lang==='fa'?'برای ورود، اطلاعات حساب خود را وارد کنید.':'Enter your account details.';$('userLabel').textContent=T('username');$('passLabel').textContent=T('password');$('loginBtn').textContent=lang==='fa'?'ورود':'Login';$('loginNotice').textContent=lang==='fa'?'حساب آزمایشی مدیر: admin / 1234':'Sign in with an account created by the manager';if(user)render()}
 function navItems(){return user.role==='manager'?['dashboard','members','sessions','finance','matches','reports']:['dashboard','myPanel']}
 function showTab(t){tab=t;document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));$(t).classList.add('active');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===t))}
 function render(){if(!user)return;const manager=user.role==='manager';$('welcome').textContent=(lang==='fa'?'خوش آمدید، ':'Welcome, ')+user.name;$('roleText').textContent=manager?(lang==='fa'?'دسترسی مدیر':'Manager access'):user.role==='player'?T('player'):T('referee');$('seasonLabel').textContent=db.season;
@@ -86,10 +90,38 @@ $('nav').innerHTML=navItems().map(t=>`<button data-tab="${t}" class="${tab===t?'
 const players=db.users.filter(x=>x.role==='player'&&x.active),refs=db.users.filter(x=>x.role==='referee'&&x.active),due=db.payments.reduce((s,p)=>s+Number(p.amount||0),0);
 $('stats').innerHTML=`<div class="stat"><span class="muted">${lang==='fa'?'بازیکنان فعال':'Active players'}</span><b>${players.length}/24</b></div><div class="stat"><span class="muted">${lang==='fa'?'داوران فعال':'Active referees'}</span><b>${refs.length}/3</b></div><div class="stat"><span class="muted">${lang==='fa'?'جلسات ثبت‌شده':'Sessions'}</span><b>${db.sessions.length}</b></div><div class="stat"><span class="muted">${lang==='fa'?'مجموع پرداخت ثبت‌شده':'Recorded payments'}</span><b>${due.toLocaleString('en-US')}</b></div>`;
 $('dashboard').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'ترکیب تیم‌ها':'Team roster'}</h2>${teamTable('black')}${teamTable('white')}</div><div class="card"><h2>${lang==='fa'?'آخرین فعالیت‌ها':'Recent activity'}</h2><p class="muted">${lang==='fa'?'جلسات، پرداخت‌ها و مسابقات را از منوی بالا مدیریت کنید.':'Manage sessions, payments and matches from the navigation.'}</p><div class="notice">${lang==='fa'?'ترکیب تیم‌ها برای ۱۲ جلسه فصل ثابت در نظر گرفته می‌شود؛ تغییرات توسط مدیر ثبت می‌شود.':'Team lineups are intended to remain fixed for 12 sessions; changes are recorded by the manager.'}</div><p>${lang==='fa'?'داوران فعال: ':'Active referees: '}${refs.map(r=>esc(r.name)).join('، ')||'—'}</p></div></div>`;
-if(manager){renderMembers();renderSessions();renderFinance();renderMatches();renderReports()}else renderMyPanel();showTab(tab)}
-function teamTable(team){const list=db.users.filter(x=>x.role==='player'&&x.active&&x.team===team);return `<h3><span class="pill ${team}">${T(team)}</span> <small>${list.length}/12</small></h3><p class="muted">${list.map(x=>esc(x.name)).join('، ')||'—'}</p>`}
-function renderMembers(){const users=db.users.filter(x=>x.role!=='manager');$('members').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'ایجاد حساب عضو':'Create member account'}</h2><form onsubmit="addMember(event)"><div class="formrow"><div><label>${T('name')}</label><input name="name" required></div><div><label>${T('username')}</label><input name="username" required></div><div><label>${T('password')}</label><input name="password" required></div><div><label>${T('role')}</label><select name="role"><option value="player">${T('player')}</option><option value="referee">${T('referee')}</option></select></div><div><label>${T('team')}</label><select name="team"><option value="black">${T('black')}</option><option value="white">${T('white')}</option><option value="">—</option></select></div><div><label>${lang==='fa'?'نوع داور (در صورت انتخاب داور)':'Referee type'}</label><select name="refRole"><option value="center">${T('center')}</option><option value="assistant">${T('assistant')}</option></select></div></div><button type="submit">${T('create')}</button></form></div><div class="card"><h2>${lang==='fa'?'نکته مدیریت اعضا':'Member management'}</h2><p class="muted">${lang==='fa'?'ثبت‌نام عمومی غیرفعال است؛ فقط مدیر حساب می‌سازد. برای هر تیم حداکثر ۱۲ بازیکن و برای کل مجموعه ۳ داور در نظر گرفته شده است.':'Public signup is disabled. Only the manager creates accounts. Team target: 12 players each; referee target: 3.'}</p><label>${lang==='fa'?'نام فصل':'Season name'}</label><input id="seasonInput" value="${esc(db.season)}"><button class="secondary" onclick="setSeason()">${T('save')}</button></div></div><div class="card" style="margin-top:14px"><h2>${lang==='fa'?'فهرست اعضا':'Members'}</h2><div class="scroll"><table><thead><tr><th>${T('name')}</th><th>${T('role')}</th><th>${T('team')}</th><th>${T('status')}</th><th>${T('actions')}</th></tr></thead><tbody>${users.map(x=>`<tr><td>${esc(x.name)}<div class="muted">${esc(x.username)}</div></td><td>${T(x.role)}</td><td>${x.role==='player'?T(x.team||'—'):T(x.refRole||'referee')}</td><td>${x.active?'<span class="success">'+T('active')+'</span>':'<span class="warning">'+T('inactive')+'</span>'}</td><td><button class="small secondary" onclick="editMember('${x.id}')">${lang==='fa'?'ویرایش':'Edit'}</button> <button class="small secondary" onclick="toggleMember('${x.id}')">${x.active?(lang==='fa'?'غیرفعال':'Deactivate'):(lang==='fa'?'فعال':'Activate')}</button> <button class="small danger" onclick="removeMember('${x.id}')">${T('delete')}</button></td></tr>`).join('')}</tbody></table></div></div>`}
-function addMember(e){e.preventDefault();const f=new FormData(e.target),role=f.get('role'),team=f.get('team');if(db.users.some(x=>x.username===f.get('username'))){alert('Username already exists');return}if(role==='player'&&team&&db.users.filter(x=>x.role==='player'&&x.team===team&&x.active).length>=12){alert('Team capacity is 12');return}if(role==='referee'&&db.users.filter(x=>x.role==='referee'&&x.active).length>=3){alert('Referee capacity is 3');return}db.users.push({id:'u'+Date.now(),name:f.get('name'),username:f.get('username'),password:f.get('password'),role,team:role==='player'?team:'',refRole:f.get('refRole'),active:true});save()}
+if(manager){renderMembers();renderSessions();renderFinance();renderMatches();renderReports()}else renderMyPanel();$('dashboard').innerHTML += '<div class="card" style="margin-top:14px"><h2>'+(lang==='fa'?'ترکیب تاکتیکی روی زمین':'Tactical lineups')+'</h2><p class="muted">'+(lang==='fa'?'مدیر می‌تواند پست هر بازیکن را تعیین کند؛ بازیکنان ترکیب را مشاهده می‌کنند.':'Managers assign positions; members can view the lineups.')+'</p><div class="tactics-wrap">'+pooriaTactic('black')+pooriaTactic('white')+'</div></div>';showTab(tab)}
+const POORIA_POSITIONS=[
+{id:'GK',fa:'دروازه‌بان',en:'Goalkeeper'},{id:'RB',fa:'مدافع راست',en:'Right back'},{id:'CB1',fa:'مدافع میانی ۱',en:'Center back 1'},{id:'CB2',fa:'مدافع میانی ۲',en:'Center back 2'},{id:'LB',fa:'مدافع چپ',en:'Left back'},{id:'CDM',fa:'هافبک دفاعی',en:'Defensive mid'},{id:'CM',fa:'هافبک میانی',en:'Central mid'},{id:'CAM',fa:'هافبک هجومی',en:'Attacking mid'},{id:'RW',fa:'وینگر راست',en:'Right wing'},{id:'ST',fa:'مهاجم نوک',en:'Striker'},{id:'LW',fa:'وینگر چپ',en:'Left wing'},{id:'SUB',fa:'ذخیره',en:'Substitute'}];
+const POORIA_SHAPE=[['LW','ST','RW'],['CAM'],['CM','CDM'],['LB','CB1','CB2','RB'],['GK'],['SUB']];
+function pooriaPosLabel(id){const p=POORIA_POSITIONS.find(x=>x.id===id);return p?(lang==='fa'?p.fa:p.en):id}
+function pooriaPositionFor(player,index){return player.position||POORIA_POSITIONS[Math.min(index,11)].id}
+function pooriaSetPosition(playerId,pos){const p=db.users.find(x=>x.id===playerId&&x.role==='player');if(!p)return;const teammate=db.users.find(x=>x.id!==playerId&&x.role==='player'&&x.active&&x.team===p.team&&x.position===pos);if(teammate)teammate.position=p.position||'SUB';p.position=pos;db.teamChanges=db.teamChanges||[];db.teamChanges.push({id:'tc'+Date.now(),playerId,team:p.team,position:pos,by:user&&user.id,date:new Date().toISOString()});save()}
+function pooriaTactic(team){
+const roster=db.users.filter(x=>x.role==='player'&&x.active&&x.team===team),map={};roster.forEach((p,i)=>{const pos=pooriaPositionFor(p,i);if(!map[pos])map[pos]=p});
+const rows=POORIA_SHAPE.map(row=>'<div class="pitch-row">'+row.map(pos=>{const p=map[pos];return '<div class="pitch-slot"><b>'+esc(pos)+'</b><span>'+(p?esc(p.name):(lang==='fa'?'خالی':'Empty'))+'</span></div>'}).join('')+'</div>').join('');
+const controls=user&&user.role==='manager'?'<div class="position-list">'+roster.map((p,i)=>{const pos=pooriaPositionFor(p,i);return '<div class="position-row"><span>'+esc(p.name)+'</span><select onchange="pooriaSetPosition(\''+esc(p.id)+'\',this.value)">'+POORIA_POSITIONS.map(o=>'<option value="'+o.id+'" '+(o.id===pos?'selected':'')+'>'+esc(pooriaPosLabel(o.id))+'</option>').join('')+'</select></div>'}).join('')+'</div>':'';
+return '<div class="tactic-card"><h3><span class="pill '+team+'">'+T(team)+'</span> <small>'+roster.length+'/12</small></h3><div class="pitch">'+rows+'</div>'+controls+'</div>'}
+function teamTable(team){const list=db.users.filter(x=>x.role==='player'&&x.active&&x.team===team);return '<h3><span class="pill '+team+'">'+T(team)+'</span> <small>'+list.length+'/12</small></h3><p class="muted">'+(list.map(x=>esc(x.name)).join('، ')||'—')+'</p>'}
+function renderMembers(){const users=db.users.filter(x=>x.role!=='manager');$('members').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'ایجاد حساب عضو':'Create member account'}</h2><form onsubmit="addMember(event)"><div class="formrow"><div><label>${T('name')}</label><input name="name" required></div><div><label>${T('username')}</label><input name="username" pattern="[a-zA-Z0-9][a-zA-Z0-9_-]{2,31}" required></div><div><label>${T('password')}</label><input name="password" type="password" minlength="12" autocomplete="new-password" required></div><div><label>${lang==='fa'?'شماره موبایل':'Mobile number'}</label><input name="phone" type="tel"></div><div><label>${T('role')}</label><select name="role"><option value="player">${T('player')}</option><option value="referee">${T('referee')}</option></select></div><div><label>${T('team')}</label><select name="team"><option value="black">${T('black')}</option><option value="white">${T('white')}</option><option value="">—</option></select></div><div><label>${lang==='fa'?'نوع داور (در صورت انتخاب داور)':'Referee type'}</label><select name="refRole"><option value="center">${T('center')}</option><option value="assistant">${T('assistant')}</option></select></div></div><button type="submit">${T('create')}</button></form></div><div class="card"><h2>${lang==='fa'?'نکته مدیریت اعضا':'Member management'}</h2><p class="muted">${lang==='fa'?'ثبت‌نام عمومی غیرفعال است؛ فقط مدیر حساب می‌سازد. برای هر تیم حداکثر ۱۲ بازیکن و برای کل مجموعه ۳ داور در نظر گرفته شده است.':'Public signup is disabled. Only the manager creates accounts. Team target: 12 players each; referee target: 3.'}</p><label>${lang==='fa'?'نام فصل':'Season name'}</label><input id="seasonInput" value="${esc(db.season)}"><button class="secondary" onclick="setSeason()">${T('save')}</button></div></div><div class="card" style="margin-top:14px"><h2>${lang==='fa'?'فهرست اعضا':'Members'}</h2><div class="scroll"><table><thead><tr><th>${T('name')}</th><th>${T('role')}</th><th>${T('team')}</th><th>${T('status')}</th><th>${T('actions')}</th></tr></thead><tbody>${users.map(x=>`<tr><td>${esc(x.name)}<div class="muted">${esc(x.username)}</div></td><td>${T(x.role)}</td><td>${x.role==='player'?T(x.team||'—'):T(x.refRole||'referee')}</td><td>${x.active?'<span class="success">'+T('active')+'</span>':'<span class="warning">'+T('inactive')+'</span>'}</td><td><button class="small secondary" onclick="editMember('${x.id}')">${lang==='fa'?'ویرایش':'Edit'}</button> <button class="small secondary" onclick="toggleMember('${x.id}')">${x.active?(lang==='fa'?'غیرفعال':'Deactivate'):(lang==='fa'?'فعال':'Activate')}</button> <button class="small danger" onclick="removeMember('${x.id}')">${T('delete')}</button></td></tr>`).join('')}</tbody></table></div></div>`}
+async function addMember(e){
+ e.preventDefault();
+ if(!user||user.role!=='manager'){alert('Admin access required');return}
+ const f=new FormData(e.target),role=f.get('role'),team=f.get('team'),username=String(f.get('username')||'').trim().toLowerCase(),name=String(f.get('name')||'').trim(),password=String(f.get('password')||''),phone=String(f.get('phone')||'').trim();
+ if(db.users.some(x=>String(x.username||'').toLowerCase()===username)){alert(lang==='fa'?'این نام کاربری در فهرست فعلی وجود دارد':'Username already exists in this browser list');return}
+ if(role==='player'&&team&&db.users.filter(x=>x.role==='player'&&x.team===team&&x.active).length>=12){alert('Team capacity is 12');return}
+ if(role==='referee'&&db.users.filter(x=>x.role==='referee'&&x.active).length>=3){alert('Referee capacity is 3');return}
+ if(!pooriaSupabase){alert('Supabase authentication is unavailable');return}
+ const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+ try{
+  const {data,error}=await pooriaSupabase.functions.invoke('pooria-auth',{body:{action:'create_member',username,password,full_name:name,phone:phone||null,role}});
+  if(error||!data?.success||!data?.user_id)throw new Error(data?.error||error?.message||'Account creation failed');
+  db.users.push({id:data.user_id,name,username,role,team:role==='player'?team:'',refRole:f.get('refRole'),active:true});
+  e.target.reset();save();
+  alert(lang==='fa'?'حساب با موفقیت در Supabase ساخته شد.':'Account created successfully in Supabase.');
+ }catch(err){alert(lang==='fa'?'ساخت حساب ناموفق بود. اتصال، نشست مدیر و تنظیمات تابع را بررسی کنید.':'Account creation failed. Check the manager session and function configuration.')}
+ finally{if(submit)submit.disabled=false}
+}
 function setSeason(){db.season=$('seasonInput').value||'فصل جاری';save()}
 function editMember(id){const x=db.users.find(u=>u.id===id);const n=prompt('نام جدید / New name',x.name);if(n===null)return;x.name=n;const team= x.role==='player'?prompt('Team: black / white',x.team||'black'):null;if(team!==null&&['black','white',''].includes(team))x.team=team;save()}
 function toggleMember(id){const x=db.users.find(u=>u.id===id);x.active=!x.active;save()}
@@ -108,5 +140,62 @@ function delMatch(id){db.matches=db.matches.filter(m=>m.id!==id);save()}
 function renderReports(){const pres=db.sessions.reduce((n,s)=>n+s.attendance.filter(a=>a.status==='present').length,0),abs=db.sessions.reduce((n,s)=>n+s.attendance.filter(a=>a.status==='absent').length,0),money=db.payments.reduce((n,p)=>n+p.amount,0);$('reports').innerHTML=`<div class="grid"><div class="stat"><span class="muted">${lang==='fa'?'حضورهای ثبت‌شده':'Present records'}</span><b>${pres}</b></div><div class="stat"><span class="muted">${lang==='fa'?'غیبت‌های ثبت‌شده':'Absences'}</span><b>${abs}</b></div><div class="stat"><span class="muted">${lang==='fa'?'تعداد مسابقات':'Matches'}</span><b>${db.matches.length}</b></div><div class="stat"><span class="muted">${lang==='fa'?'کل پرداختی':'Total payments'}</span><b>${money.toLocaleString('en-US')}</b></div></div><div class="card"><h2>${lang==='fa'?'خروجی اطلاعات':'Export data'}</h2><p class="muted">${lang==='fa'?'دریافت نسخه پشتیبان JSON از تمام اطلاعات ثبت‌شده.':'Download a JSON backup of all stored data.'}</p><button onclick="backup()">دانلود پشتیبان JSON</button></div>`}
 function backup(){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pooria-fc-backup.json';a.click();URL.revokeObjectURL(a.href)}
 function renderMyPanel(){const mine=user.role==='player'?db.sessions.map(s=>({date:s.date,title:s.title,status:s.attendance.find(a=>a.id===user.id)?.status})).filter(x=>x.status):[];const pays=db.payments.filter(p=>p.uid===user.id),m=db.matches.filter(x=>x.ref===user.name);$('myPanel').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'اطلاعات حساب':'Account details'}</h2><p>${esc(user.name)}</p><p class="muted">${T(user.role)} · ${user.role==='player'?T(user.team):T(user.refRole)}</p></div><div class="card"><h2>${lang==='fa'?'سوابق حضور من':'My attendance'}</h2>${mine.map(x=>`<p>${esc(x.date)} · ${esc(x.title)} · <span class="success">${T(x.status==='present'?'attendance':'absent')}</span></p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'پرداخت‌های من':'My payments'}</h2>${pays.map(p=>`<p>${esc(p.date)} · ${Number(p.amount).toLocaleString('en-US')} تومان</p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'گزارش‌های داوری':'Referee reports'}</h2>${m.map(x=>`<p>${esc(x.date)} · ${esc(x.result)} · ${esc(x.report)}</p>`).join('')||'—'}</div></div>`}
+
+// POORIA FC update 1: secret MVP voting (local prototype layer).
+function pooriaMatchVotes(match){if(!match.mvpVotes||typeof match.mvpVotes!=='object')match.mvpVotes={};return match.mvpVotes}
+function pooriaMvpWinner(match){
+ const counts={};Object.values(pooriaMatchVotes(match)).forEach(pid=>{counts[pid]=(counts[pid]||0)+1});
+ const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+ if(!ranked.length)return null;
+ const top=ranked[0][1], winners=ranked.filter(x=>x[1]===top);
+ return winners.length===1?{id:winners[0][0],votes:top,tied:false}:{id:null,votes:top,tied:true};
+}
+function pooriaVoteCard(match){
+ const players=db.users.filter(x=>x.role==='player'&&x.active);
+ const votes=pooriaMatchVotes(match), voted=!!(user&&votes[user.id]), closed=!!match.mvpClosed;
+ const total=Object.keys(votes).length, winner=pooriaMvpWinner(match);
+ const result=closed?(winner&&!winner.tied?players.find(p=>p.id===winner.id)?.name||'—':winner?.tied?(lang==='fa'?'مساوی در رأی‌ها':'Vote tied'):(lang==='fa'?'بدون رأی':'No votes')):null;
+ return `<div class="card" style="margin-top:12px;border:1px solid var(--line)">
+ <h3>${lang==='fa'?'🏆 رأی‌گیری بهترین بازیکن':'🏆 Player of the Match vote'}</h3>
+ <p class="muted">${closed?(lang==='fa'?'رأی‌گیری بسته شده است':'Voting is closed'):(lang==='fa'?'رأی شما محرمانه است؛ هر بازیکن فقط یک بار می‌تواند رأی بدهد.':'Your vote is secret. Each player can vote once.')} · ${lang==='fa'?'تعداد رأی‌ها':'Votes'}: ${total}</p>
+ ${closed?`<p><b>${lang==='fa'?'بهترین بازیکن: ':'MVP: '}${esc(result||'—')}</b></p>`:user?.role==='player'?(voted?`<p class="success">${lang==='fa'?'رأی شما ثبت شده است. امکان تغییر رأی وجود ندارد.':'Your vote is recorded and cannot be changed.'}</p>`:`<div class="formrow"><select id="mvp-${esc(match.id)}"><option value="">${lang==='fa'?'انتخاب بازیکن':'Select a player'}</option>${players.filter(p=>p.id!==user.id).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button type="button" onclick="pooriaCastMvp('${esc(match.id)}')">${lang==='fa'?'ثبت رأی محرمانه':'Submit secret vote'}</button></div>`):`<p class="muted">${lang==='fa'?'برای رأی دادن باید با حساب بازیکن وارد شوید.':'Sign in as a player to vote.'}</p>`}
+ ${closed&&winner&&!winner.tied?`<p class="muted">${lang==='fa'?'تعداد رأی برنده':'Winning votes'}: ${winner.votes}</p>`:''}
+ </div>`;
+}
+function pooriaCastMvp(matchId){
+ if(!user||user.role!=='player'){alert(lang==='fa'?'فقط بازیکنان می‌توانند رأی بدهند.':'Only players can vote.');return}
+ const match=db.matches.find(m=>m.id===matchId);if(!match||match.mvpClosed)return;
+ const votes=pooriaMatchVotes(match);if(votes[user.id]){alert(lang==='fa'?'قبلاً رأی داده‌اید.':'You have already voted.');return}
+ const select=$('mvp-'+matchId),candidate=select?.value;
+ if(!candidate||candidate===user.id||!db.users.some(p=>p.id===candidate&&p.role==='player'&&p.active)){alert(lang==='fa'?'یک بازیکن معتبر انتخاب کنید.':'Choose a valid player.');return}
+ votes[user.id]=candidate;save();
+}
+function pooriaCloseMvp(matchId){
+ if(!user||user.role!=='manager')return;
+ const match=db.matches.find(m=>m.id===matchId);if(!match)return;
+ match.mvpClosed=true;save();
+}
+function renderMatches(){
+ const players=db.users.filter(x=>x.role==='player'&&x.active);
+ $('matches').innerHTML=`<div class="card"><h2>${lang==='fa'?'ثبت گزارش مسابقه':'Record match report'}</h2><form onsubmit="addMatch(event)"><div class="formrow"><div><label>${T('date')}</label><input name="date" type="date" required></div><div><label>${T('result')}</label><input name="result" placeholder="۳ - ۲" required></div><div><label>${lang==='fa'?'تیم برنده':'Winning team'}</label><select name="winner"><option value="black">${T('black')}</option><option value="white">${T('white')}</option><option value="draw">${lang==='fa'?'مساوی':'Draw'}</option></select></div><div><label>${lang==='fa'?'داور مسئول':'Center referee'}</label><select name="ref">${db.users.filter(x=>x.role==='referee').map(x=>`<option>${esc(x.name)}</option>`).join('')}</select></div></div><label>${T('report')}</label><textarea name="report" rows="3"></textarea><div class="formrow"><div><label>${T('goals')} / ${T('assists')}</label><input name="stats" placeholder="نام: ۲ گل، ۱ پاس گل"></div><div><label>${T('yellow')} / ${T('red')}</label><input name="cards" placeholder="نام بازیکن و نوع کارت"></div></div><button style="margin-top:12px">${T('save')}</button></form></div>
+ ${db.matches.map(m=>`<div class="card" style="margin-top:12px"><b>${esc(m.date)} · ${T(m.winner)} · ${esc(m.result)}</b><p class="muted">${lang==='fa'?'داور: ':'Referee: '}${esc(m.ref)}</p><p>${esc(m.report)}</p><p class="muted">${esc(m.stats)} · ${esc(m.cards)}</p>${pooriaVoteCard(m)}<div class="actions"><button class="small secondary" onclick="pooriaCloseMvp('${esc(m.id)}')" ${m.mvpClosed?'disabled':''}>${lang==='fa'?'بستن رأی‌گیری و اعلام نتیجه':'Close voting & publish result'}</button><button class="small danger" onclick="delMatch('${esc(m.id)}')">${T('delete')}</button></div></div>`).join('')}`;
+}
+function addMatch(e){
+ e.preventDefault();const f=new FormData(e.target);
+ db.matches.unshift({id:'m'+Date.now(),date:f.get('date'),result:f.get('result'),winner:f.get('winner'),ref:f.get('ref'),report:f.get('report'),stats:f.get('stats'),cards:f.get('cards'),mvpVotes:{},mvpClosed:false});
+ save();
+}
+function renderMyPanel(){
+ const mine=user.role==='player'?db.sessions.map(s=>({date:s.date,title:s.title,status:s.attendance.find(a=>a.id===user.id)?.status})).filter(x=>x.status):[];
+ const pays=db.payments.filter(p=>p.uid===user.id),m=db.matches.filter(x=>x.ref===user.name);
+ $('myPanel').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'اطلاعات حساب':'Account details'}</h2><p>${esc(user.name)}</p><p class="muted">${T(user.role)} · ${user.role==='player'?T(user.team):T(user.refRole)}</p></div><div class="card"><h2>${lang==='fa'?'سوابق حضور من':'My attendance'}</h2>${mine.map(x=>`<p>${esc(x.date)} · ${esc(x.title)} · <span class="success">${T(x.status==='present'?'attendance':'absent')}</span></p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'پرداخت‌های من':'My payments'}</h2>${pays.map(p=>`<p>${esc(p.date)} · ${Number(p.amount).toLocaleString('en-US')} تومان</p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'گزارش‌های داوری':'Referee reports'}</h2>${m.map(x=>`<p>${esc(x.date)} · ${esc(x.result)} · ${esc(x.report)}</p>`).join('')||'—'}</div></div>
+ ${user.role==='player'?db.matches.map(match=>`<div class="card" style="margin-top:12px"><b>${esc(match.date)} · ${esc(match.result)}</b>${pooriaVoteCard(match)}</div>`).join(''):''}`;
+}
+
+const POORIA_SUPABASE_URL='https://mhdkrbwinbzlsldybdep.supabase.co';
+const POORIA_SUPABASE_PUBLISHABLE_KEY='sb_publishable_-klBe3s6fAGGjnRY_iOp8Q_RLwR8V7P';
+let pooriaSupabase=null;
+async function pooriaCheckDatabase(){const el=$('dbStatus');if(!el)return;try{if(!window.supabase||!window.supabase.createClient)throw new Error('Supabase SDK missing');pooriaSupabase=window.supabase.createClient(POORIA_SUPABASE_URL,POORIA_SUPABASE_PUBLISHABLE_KEY);const result=await pooriaSupabase.from('teams').select('id').limit(1);if(result.error)throw result.error;el.textContent='پایگاه داده متصل است';el.classList.add('ok');el.classList.remove('err')}catch(e){el.textContent='اتصال دیتابیس نیازمند راه‌اندازی';el.classList.add('err');el.classList.remove('ok')}}
+pooriaCheckDatabase();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
