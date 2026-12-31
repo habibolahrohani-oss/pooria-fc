@@ -100,6 +100,26 @@ Deno.serve(async (req) => {
       return reply({ success: true, message: "رمز مدیر با موفقیت تغییر کرد" });
     }
 
+    if (action === "list_members") {
+      const token = req.headers.get("Authorization")?.replace("Bearer ", "");
+      if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
+      const client = createClient(url, anon);
+      const { data: caller } = await client.auth.getUser(token);
+      if (!caller.user) return reply({ error: "نشست معتبر نیست" }, 401);
+      const { data: manager } = await db.from("profiles")
+        .select("role").eq("id", caller.user.id).maybeSingle();
+      if (manager?.role !== "admin") return reply({ error: "فقط مدیر مجاز است" }, 403);
+      const { data: profiles, error: profilesError } = await db.from("profiles")
+        .select("id,full_name,username,role,phone")
+        .in("role", ["player", "referee"])
+        .order("full_name", { ascending: true });
+      if (profilesError) {
+        console.error("POORIA member list failed", profilesError.message);
+        return reply({ error: "دریافت فهرست اعضا از پایگاه داده ناموفق بود" }, 500);
+      }
+      return reply({ success: true, members: profiles || [] });
+    }
+
     if (action === "create_member") {
       const token = req.headers.get("Authorization")?.replace("Bearer ", "");
       if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
