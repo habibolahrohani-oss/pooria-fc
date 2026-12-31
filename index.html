@@ -103,6 +103,22 @@ async function resetManagerPassword(){
     message.textContent='بازیابی انجام نشد. کد ممکن است منقضی یا قبلاً مصرف شده باشد؛ وضعیت را بررسی کنید.';
   }finally{button.disabled=false}
 }
+async function loadCloudMembers(){
+ if(!pooriaSupabase||!user||user.role!=='manager')return;
+ const {data,error}=await pooriaSupabase.functions.invoke('pooria-auth',{body:{action:'list_members'}});
+ if(error||!data?.success||!Array.isArray(data.members)){
+  console.error('POORIA cloud member list could not be loaded',error||data?.error);
+  throw new Error(data?.error||error?.message||'دریافت فهرست اعضا ناموفق بود');
+ }
+ const managerRows=db.users.filter(x=>x.role==='manager');
+ const localById=new Map(db.users.map(x=>[String(x.id),x]));
+ const cloudRows=data.members.map(p=>{
+  const old=localById.get(String(p.id))||{};
+  return {...old,id:p.id,name:p.full_name||old.name||'',username:p.username||old.username||'',role:p.role,phone:p.phone||old.phone||'',team:old.team||'',refRole:old.refRole||'center',active:true};
+ });
+ db.users=[...managerRows,...cloudRows];
+ save();
+}
 async function login(){
  const un=$('username').value.trim().toLowerCase(), pw=$('password').value;
  $('loginError').textContent='';
@@ -116,7 +132,9 @@ async function login(){
   if(sessionError)throw sessionError;
   const profile=data.user;
   user={id:profile.id,username:profile.username,name:profile.full_name,role:profile.role==='admin'?'manager':profile.role,active:true,team:'',refRole:'center'};
-  $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');render();
+  $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');
+  if(user.role==='manager'){try{await loadCloudMembers()}catch(syncErr){$('loginError').textContent='ورود انجام شد، اما دریافت فهرست اعضا از سرور ناموفق بود: '+(syncErr.message||'خطا');}}
+  render();
  }catch(err){
   $('loginError').textContent=lang==='fa'?'نام کاربری یا رمز عبور اشتباه است، یا سرویس ورود آماده نیست.':'Login failed or authentication service is not ready.';
  }finally{$('loginBtn').disabled=false}
