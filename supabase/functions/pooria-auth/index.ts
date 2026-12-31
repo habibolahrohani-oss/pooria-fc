@@ -61,6 +61,44 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "reset_manager_password") {
+      // Emergency recovery is pinned to the known manager account.
+      // Keep the recovery token server-side and rotate/remove it immediately after use.
+      const expectedToken = Deno.env.get("POORIA_MANAGER_RECOVERY_TOKEN") || "";
+      const suppliedToken = req.headers.get("x-pooria-recovery-token") || "";
+      const constantTimeEqual = (a: string, b: string) => {
+        if (a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
+      };
+      if (expectedToken.length < 32 || !constantTimeEqual(suppliedToken, expectedToken)) {
+        return reply({ error: "درخواست مجاز نیست" }, 401);
+      }
+
+      const managerId = "de0ca549-a5ae-4051-9587-764e91d8f1c8";
+      if (typeof password !== "string" || password.length < 12 || password.length > 128) {
+        return reply({ error: "رمز باید بین ۱۲ تا ۱۲۸ نویسه باشد" }, 400);
+      }
+
+      const { data: managerAuth, error: lookupError } = await db.auth.admin.getUserById(managerId);
+      if (lookupError || !managerAuth?.user || managerAuth.user.email !== "habibolah.rohani@gmail.com") {
+        return reply({ error: "حساب مدیر موردنظر تأیید نشد؛ هیچ تغییری انجام نشد" }, 404);
+      }
+      const { data: managerProfile, error: profileLookupError } = await db.from("profiles")
+        .select("id,role,username").eq("id", managerId).maybeSingle();
+      if (profileLookupError || managerProfile?.role !== "admin" || managerProfile?.username !== "admin") {
+        return reply({ error: "پروفایل مدیر موردنظر تأیید نشد؛ هیچ تغییری انجام نشد" }, 409);
+      }
+
+      const { error: updateError } = await db.auth.admin.updateUserById(managerId, { password });
+      if (updateError) {
+        console.error("POORIA manager password recovery failed");
+        return reply({ error: "تغییر رمز انجام نشد" }, 500);
+      }
+      return reply({ success: true, message: "رمز مدیر با موفقیت تغییر کرد" });
+    }
+
     if (action === "create_member") {
       const token = req.headers.get("Authorization")?.replace("Bearer ", "");
       if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
