@@ -39,4 +39,5 @@ jobs:
         run: |
           supabase functions deploy pooria-auth \
             --project-ref mhdkrbwinbzlsldybdep \
-            --no-verify-jwt
+            --no-verify-jwt \
+            --yes
