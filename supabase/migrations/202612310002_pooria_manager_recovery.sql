@@ -41,3 +41,35 @@ $$;
 
 revoke all on function public.consume_pooria_manager_recovery_token(text) from public, anon, authenticated;
 grant execute on function public.consume_pooria_manager_recovery_token(text) to service_role;
+
+
+-- Generate a short-lived recovery token for the one fixed manager account.
+-- The raw token is returned once to the SQL operator and is never stored.
+create or replace function public.issue_pooria_manager_recovery_token()
+returns text
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions
+as $$
+declare
+  raw_token text;
+begin
+  raw_token := encode(extensions.gen_random_bytes(32), 'hex');
+
+  delete from public.pooria_manager_recovery_tokens
+   where manager_id = 'de0ca549-a5ae-4051-9587-764e91d8f1c8'::uuid
+     and used_at is null;
+
+  insert into public.pooria_manager_recovery_tokens
+    (token_hash, manager_id, expires_at)
+  values
+    (extensions.digest(convert_to(raw_token, 'UTF8'), 'sha256'),
+     'de0ca549-a5ae-4051-9587-764e91d8f1c8'::uuid,
+     now() + interval '15 minutes');
+
+  return raw_token;
+end;
+$$;
+
+revoke all on function public.issue_pooria_manager_recovery_token() from public, anon, authenticated;
+grant execute on function public.issue_pooria_manager_recovery_token() to postgres, service_role;
