@@ -1,0 +1,5 @@
+# Supabase project configuration
+# The pooria-auth function handles public username/password login itself.
+# Account creation still verifies the caller's bearer token and admin role.
+[functions.pooria-auth]
+verify_jwt = false
