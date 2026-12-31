@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
         console.error("POORIA profile provisioning failed", {
           authCleanupSucceeded: !authCleanup.error,
         });
-        return reply({ error: "ساخت پروفایل ناموفق بود؛ وضعیت پاک‌سازی بررسی شود" }, 500);
+        return reply({ error: `ساخت پروفایل ناموفق بود: ${profileError.message}` }, 500);
       }
 
       if (role === "player") {
@@ -170,7 +170,7 @@ Deno.serve(async (req) => {
             authCleanupSucceeded: !authCleanup.error,
           });
           return reply({
-            error: "ساخت رکورد بازیکن ناموفق بود؛ وضعیت پاک‌سازی بررسی شود",
+            error: `ساخت رکورد بازیکن ناموفق بود: ${playerError.message}`,
           }, 500);
         }
       }
@@ -179,7 +179,8 @@ Deno.serve(async (req) => {
     }
 
     return reply({ error: "عملیات ناشناخته" }, 400);
-  } catch {
-    return reply({ error: "خطای سرور" }, 500);
+  } catch (err) {
+    console.error("POORIA auth function error", err);
+    return reply({ error: err instanceof Error ? err.message : "خطای سرور" }, 500);
   }
 });
