@@ -336,6 +336,24 @@ function pooriaRenderCloudAdmin(){
    html+='<tr><td>'+esc(p?.full_name||'بازیکن')+'</td><td>'+pooriaAvg(rs)+'</td><td>'+rs.length+'</td><td>'+s.reduce((n,x)=>n+Number(x.goals||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.assists||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.yellow_cards||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.red_cards||0),0)+'</td></tr>';
   });
   html+='</table></div></div>';
+  [['ماهانه','month'],['فصلی','season'],['سالانه','year']].forEach(([label,key])=>{
+   const buckets={};
+   allStats.forEach(s=>{
+    const m=matches.find(x=>x.id===s.match_id);if(!m)return;
+    const d=String(m.match_date||'');
+    const k=key==='month'?d.slice(0,7):key==='year'?d.slice(0,4):(m.season||'فصل جاری');
+    if(!buckets[k])buckets[k]=[];
+    buckets[k].push(s);
+   });
+   html+='<div class="card" style="margin-top:12px"><h3>گزارش '+label+' بازیکنان</h3><div class="scroll"><table><tr><th>بازه</th><th>بازیکن</th><th>میانگین نمره</th><th>تعداد رأی</th><th>گل</th><th>پاس گل</th><th>زرد</th><th>قرمز</th></tr>';
+   Object.keys(buckets).sort().reverse().forEach(k=>targetIds.forEach(pid=>{
+    const ss=buckets[k].filter(x=>x.player_id===pid);if(!ss.length)return;
+    const mids=ss.map(x=>x.match_id),rs=allRatings.filter(x=>x.target_player_id===pid&&mids.includes(x.match_id));
+    const p=ss[0]?.players;
+    html+='<tr><td>'+esc(k)+'</td><td>'+esc(p?.full_name||'بازیکن')+'</td><td>'+pooriaAvg(rs)+'</td><td>'+rs.length+'</td><td>'+ss.reduce((n,x)=>n+Number(x.goals||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.assists||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.yellow_cards||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.red_cards||0),0)+'</td></tr>';
+   }));
+   html+='</table></div></div>';
+  });
  }
  $('matches').insertAdjacentHTML('beforeend',html);
 }
@@ -368,6 +386,13 @@ function pooriaRenderPlayerRatings(){
   html+='<h3 style="margin-top:12px">'+pair[0]+'</h3><div class="scroll"><table><tr><th>بازه</th><th>میانگین</th><th>تعداد رأی</th></tr>';
   Object.keys(pair[1]).sort().reverse().forEach(k=>html+='<tr><td>'+esc(k)+'</td><td>'+pooriaAvg(pair[1][k])+'</td><td>'+pair[1][k].length+'</td></tr>');
   html+='</table></div>';
+  const statRows=stats.filter(s=>{
+   const m=matches.find(x=>x.id===s.match_id);if(!m)return false;
+   const d=String(m.match_date||''),k=pair[0]==='ماهانه'?d.slice(0,7):pair[0]==='سالانه'?d.slice(0,4):(m.season||'فصل جاری');
+   return Object.prototype.hasOwnProperty.call(pair[1],k);
+  });
+  const goals=statRows.reduce((n,x)=>n+Number(x.goals||0),0),assists=statRows.reduce((n,x)=>n+Number(x.assists||0),0),yellow=statRows.reduce((n,x)=>n+Number(x.yellow_cards||0),0),red=statRows.reduce((n,x)=>n+Number(x.red_cards||0),0);
+  html+='<p class="muted">جمع آمار در این بازه‌ها: گل '+goals+' · پاس گل '+assists+' · کارت زرد '+yellow+' · کارت قرمز '+red+'</p>';
  });
  matches.forEach(m=>{
   const s=stats.find(x=>x.match_id===m.id)||{},myReceived=received.filter(x=>x.match_id===m.id),eligibleHere=eligible.filter(x=>x.match_id===m.id&&x.profile_id!==user.id),myVotes=mine.filter(x=>x.match_id===m.id);
