@@ -120,6 +120,47 @@ Deno.serve(async (req) => {
       return reply({ success: true, members: profiles || [] });
     }
 
+    if (action === "delete_member") {
+      const token = req.headers.get("Authorization")?.replace("Bearer ", "");
+      if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
+      const client = createClient(url, anon);
+      const { data: caller } = await client.auth.getUser(token);
+      if (!caller.user) return reply({ error: "نشست معتبر نیست" }, 401);
+      const { data: manager } = await db.from("profiles")
+        .select("role").eq("id", caller.user.id).maybeSingle();
+      if (manager?.role !== "admin") return reply({ error: "فقط مدیر مجاز است" }, 403);
+
+      const memberId = String(body.user_id || "");
+      if (!memberId || memberId === caller.user.id)
+        return reply({ error: "شناسه عضو معتبر نیست" }, 400);
+      const { data: target, error: targetError } = await db.from("profiles")
+        .select("id,role").eq("id", memberId).maybeSingle();
+      if (targetError) return reply({ error: "بررسی حساب عضو ناموفق بود" }, 500);
+      if (!target || !["player", "referee"].includes(target.role))
+        return reply({ error: "عضو موردنظر پیدا نشد" }, 404);
+
+      if (target.role === "player") {
+        const { error: playerDeleteError } = await db.from("players")
+          .delete().eq("profile_id", memberId);
+        if (playerDeleteError) {
+          console.error("POORIA player delete failed", playerDeleteError.message);
+          return reply({ error: "حذف اطلاعات بازیکن ناموفق بود" }, 500);
+        }
+      }
+      const { error: profileDeleteError } = await db.from("profiles")
+        .delete().eq("id", memberId);
+      if (profileDeleteError) {
+        console.error("POORIA profile delete failed", profileDeleteError.message);
+        return reply({ error: "حذف پروفایل عضو ناموفق بود" }, 500);
+      }
+      const { error: authDeleteError } = await db.auth.admin.deleteUser(memberId);
+      if (authDeleteError) {
+        console.error("POORIA auth account delete failed", authDeleteError.message);
+        return reply({ error: "پروفایل حذف شد، اما حساب ورود حذف نشد؛ نیاز به بررسی دارد" }, 500);
+      }
+      return reply({ success: true, user_id: memberId });
+    }
+
     if (action === "create_member") {
       const token = req.headers.get("Authorization")?.replace("Bearer ", "");
       if (!token) return reply({ error: "ورود مدیر لازم است" }, 401);
