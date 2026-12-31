@@ -2,6 +2,11 @@ name: Deploy POORIA FC auth function
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/pooria-auth/**'
+      - '.github/workflows/deploy-pooria-auth.yml'
 
 permissions:
   contents: read
@@ -13,7 +18,7 @@ jobs:
       - name: Check out reviewed development branch
         uses: actions/checkout@v4
         with:
-          ref: pooria-fc-updates
+          ref: main
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
