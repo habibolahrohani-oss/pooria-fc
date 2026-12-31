@@ -31,7 +31,7 @@ footer{padding:24px;text-align:center;color:var(--muted);font-size:11px}
 <h2 id="loginTitle">ورود به POORIA FC</h2><p class="muted" id="loginHint">برای ورود، اطلاعات حساب خود را وارد کنید.</p>
 <label id="userLabel">نام کاربری</label><input id="username" value="admin" autocomplete="username">
 <label id="passLabel">رمز عبور</label><input id="password" type="password" autocomplete="current-password">
-<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button></div><div class="notice" id="loginNotice">ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر</div><div id="loginError" class="warning"></div>
+<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button><button type="button" class="secondary" onclick="showPasswordReset()">رمز عبورم را فراموش کرده‌ام</button></div><section id="resetRequest" class="hidden"><label for="resetEmail">ایمیل حساب مدیر</label><input id="resetEmail" type="email" autocomplete="email" placeholder="ایمیل ثبت‌شده در Supabase"><button type="button" class="secondary" style="margin-top:10px" onclick="sendPasswordReset()">ارسال لینک بازیابی</button><div id="resetMessage" class="muted"></div></section><div class="notice" id="loginNotice">ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر</div><div id="loginError" class="warning"></div>
 </section>
 <section id="recoveryView" class="login hidden"><h2>تعیین رمز جدید مدیر</h2><p class="muted">رمز جدید حساب خود را دو بار وارد کنید.</p><label for="newPassword">رمز جدید</label><input id="newPassword" type="password" autocomplete="new-password"><label for="confirmPassword">تکرار رمز جدید</label><input id="confirmPassword" type="password" autocomplete="new-password"><div class="actions"><button type="button" onclick="saveRecoveredPassword()">ذخیره رمز جدید</button></div><div id="recoveryError" class="warning"></div></section>
 <main id="appView" class="wrap hidden">
@@ -83,6 +83,17 @@ async function login(){
  }finally{$('loginBtn').disabled=false}
 }
 async function logout(){try{if(pooriaSupabase)await pooriaSupabase.auth.signOut()}catch(e){}user=null;$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('logout').classList.add('hidden')}
+function showPasswordReset(){$('resetRequest').classList.toggle('hidden');$('resetMessage').textContent=''}
+async function sendPasswordReset(){
+ const email=$('resetEmail').value.trim(),msg=$('resetMessage');msg.textContent='';
+ if(!email){msg.textContent='لطفاً ایمیل حساب مدیر را وارد کن.';return}
+ if(!pooriaSupabase){msg.textContent='اتصال به سرویس بازیابی برقرار نیست؛ صفحه را تازه‌سازی کن.';return}
+ try{
+  const {error}=await pooriaSupabase.auth.resetPasswordForEmail(email,{redirectTo:'https://habibolahrohani-oss.github.io/pooria-fc/'});
+  if(error)throw error;
+  msg.textContent='اگر این ایمیل در سامانه ثبت شده باشد، لینک بازیابی برای آن ارسال می‌شود. پوشه Spam را هم بررسی کن.';
+ }catch(e){msg.textContent='ارسال لینک انجام نشد: '+(e.message||'خطای نامشخص')}
+}
 async function saveRecoveredPassword(){const p=$('newPassword').value,c=$('confirmPassword').value,el=$('recoveryError');el.textContent='';if(p.length<8){el.textContent='رمز باید حداقل ۸ نویسه داشته باشد.';return}if(p!==c){el.textContent='دو رمز واردشده یکسان نیستند.';return}try{const {error}=await pooriaSupabase.auth.updateUser({password:p});if(error)throw error;await pooriaSupabase.auth.signOut();$('recoveryView').classList.add('hidden');$('loginView').classList.remove('hidden');$('password').value='';$('loginError').textContent='رمز جدید با موفقیت تنظیم شد؛ اکنون با نام کاربری admin وارد شوید.'}catch(e){el.textContent='تنظیم رمز انجام نشد: '+(e.message||'خطای نامشخص')}}
 function toggleLang(){lang=lang==='fa'?'en':'fa';document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';$('langBtn').textContent=lang==='fa'?'English':'فارسی';$('tagline').textContent=lang==='fa'?'سامانه مدیریت سانس فوتبال':'Football session management';$('loginTitle').textContent=lang==='fa'?'ورود به POORIA FC':'Sign in to POORIA FC';$('loginHint').textContent=lang==='fa'?'برای ورود، اطلاعات حساب خود را وارد کنید.':'Enter your account details.';$('userLabel').textContent=T('username');$('passLabel').textContent=T('password');$('loginBtn').textContent=lang==='fa'?'ورود':'Login';$('loginNotice').textContent=lang==='fa'?'ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر':'Sign in with an account created by the manager';if(user)render()}
 function navItems(){return user.role==='manager'?['dashboard','members','sessions','finance','matches','reports']:['dashboard','myPanel']}
