@@ -171,7 +171,7 @@ async function addMember(e){
   db.users.push({id:data.user_id,name,username,role,team:role==='player'?team:'',refRole:f.get('refRole'),active:true});
   e.target.reset();save();
   alert(lang==='fa'?'حساب با موفقیت در Supabase ساخته شد.':'Account created successfully in Supabase.');
- }catch(err){alert(lang==='fa'?'ساخت حساب ناموفق بود. اتصال، نشست مدیر و تنظیمات تابع را بررسی کنید.':'Account creation failed. Check the manager session and function configuration.')}
+ }catch(err){const detail=String(err?.message||err||'خطای نامشخص');alert((lang==='fa'?'ساخت حساب ناموفق بود: ':'Account creation failed: ')+detail)}
  finally{if(submit)submit.disabled=false}
 }
 function setSeason(){db.season=$('seasonInput').value||'فصل جاری';save()}
