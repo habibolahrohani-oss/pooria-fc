@@ -62,17 +62,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === "reset_manager_password") {
-      // Emergency recovery is pinned to the known manager account.
-      // Keep the recovery token server-side and rotate/remove it immediately after use.
-      const expectedToken = Deno.env.get("POORIA_MANAGER_RECOVERY_TOKEN") || "";
+      // A recovery token is consumed atomically by a database RPC before the password changes.
       const suppliedToken = req.headers.get("x-pooria-recovery-token") || "";
-      const constantTimeEqual = (a: string, b: string) => {
-        if (a.length !== b.length) return false;
-        let diff = 0;
-        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-        return diff === 0;
-      };
-      if (expectedToken.length < 32 || !constantTimeEqual(suppliedToken, expectedToken)) {
+      if (!/^[a-f0-9]{64}$/.test(suppliedToken)) {
         return reply({ error: "درخواست مجاز نیست" }, 401);
       }
 
@@ -91,10 +83,19 @@ Deno.serve(async (req) => {
         return reply({ error: "پروفایل مدیر موردنظر تأیید نشد؛ هیچ تغییری انجام نشد" }, 409);
       }
 
+      const { data: consumed, error: consumeError } = await db.rpc(
+        "consume_pooria_manager_recovery_token",
+        { p_token: suppliedToken },
+      );
+      if (consumeError || consumed !== true) {
+        console.error("POORIA manager recovery token rejected or already consumed");
+        return reply({ error: "مجوز بازیابی نامعتبر، منقضی یا قبلاً استفاده شده است" }, 401);
+      }
+
       const { error: updateError } = await db.auth.admin.updateUserById(managerId, { password });
       if (updateError) {
-        console.error("POORIA manager password recovery failed");
-        return reply({ error: "تغییر رمز انجام نشد" }, 500);
+        console.error("POORIA manager password recovery failed after token consumption");
+        return reply({ error: "تغییر رمز انجام نشد؛ مجوز مصرف شده و باید مجوز تازه صادر شود" }, 500);
       }
       return reply({ success: true, message: "رمز مدیر با موفقیت تغییر کرد" });
     }
