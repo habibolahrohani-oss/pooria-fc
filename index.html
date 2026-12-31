@@ -381,18 +381,23 @@ function pooriaRenderPlayerRatings(){
  if(pooriaRatingsError)html+='<p class="warning">دریافت اطلاعات امتیازدهی ناموفق بود: '+esc(pooriaRatingsError)+'</p>';
  const total=received.length;
  html+='<p>میانگین کل نمره‌های دریافتی: <b>'+pooriaAvg(received)+'</b> از ۵ · تعداد رأی: '+total+'</p>';
- const periods=pooriaPeriodSummary(received,matches);
- [['ماهانه',periods.month],['فصلی',periods.season],['سالانه',periods.year]].forEach(pair=>{
-  html+='<h3 style="margin-top:12px">'+pair[0]+'</h3><div class="scroll"><table><tr><th>بازه</th><th>میانگین</th><th>تعداد رأی</th></tr>';
-  Object.keys(pair[1]).sort().reverse().forEach(k=>html+='<tr><td>'+esc(k)+'</td><td>'+pooriaAvg(pair[1][k])+'</td><td>'+pair[1][k].length+'</td></tr>');
-  html+='</table></div>';
-  const statRows=stats.filter(s=>{
-   const m=matches.find(x=>x.id===s.match_id);if(!m)return false;
-   const d=String(m.match_date||''),k=pair[0]==='ماهانه'?d.slice(0,7):pair[0]==='سالانه'?d.slice(0,4):(m.season||'فصل جاری');
-   return Object.prototype.hasOwnProperty.call(pair[1],k);
+ [['ماهانه','month'],['فصلی','season'],['سالانه','year']].forEach(([label,key])=>{
+  const buckets={};
+  matches.forEach(m=>{
+   const d=String(m.match_date||''),period=key==='month'?d.slice(0,7):key==='year'?d.slice(0,4):(m.season||'فصل جاری');
+   if(!buckets[period])buckets[period]={matchIds:[],ratings:[],stats:[]};
+   buckets[period].matchIds.push(m.id);
   });
-  const goals=statRows.reduce((n,x)=>n+Number(x.goals||0),0),assists=statRows.reduce((n,x)=>n+Number(x.assists||0),0),yellow=statRows.reduce((n,x)=>n+Number(x.yellow_cards||0),0),red=statRows.reduce((n,x)=>n+Number(x.red_cards||0),0);
-  html+='<p class="muted">جمع آمار در این بازه‌ها: گل '+goals+' · پاس گل '+assists+' · کارت زرد '+yellow+' · کارت قرمز '+red+'</p>';
+  Object.keys(buckets).forEach(period=>{
+   buckets[period].ratings=received.filter(x=>buckets[period].matchIds.includes(x.match_id));
+   buckets[period].stats=stats.filter(x=>buckets[period].matchIds.includes(x.match_id));
+  });
+  html+='<h3 style="margin-top:12px">'+label+'</h3><div class="scroll"><table><tr><th>بازه</th><th>میانگین نمره</th><th>تعداد رأی</th><th>گل</th><th>پاس گل</th><th>زرد</th><th>قرمز</th></tr>';
+  Object.keys(buckets).sort().reverse().forEach(period=>{
+   const b=buckets[period],ss=b.stats;
+   html+='<tr><td>'+esc(period)+'</td><td>'+pooriaAvg(b.ratings)+'</td><td>'+b.ratings.length+'</td><td>'+ss.reduce((n,x)=>n+Number(x.goals||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.assists||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.yellow_cards||0),0)+'</td><td>'+ss.reduce((n,x)=>n+Number(x.red_cards||0),0)+'</td></tr>';
+  });
+  html+='</table></div>';
  });
  matches.forEach(m=>{
   const s=stats.find(x=>x.match_id===m.id)||{},myReceived=received.filter(x=>x.match_id===m.id),eligibleHere=eligible.filter(x=>x.match_id===m.id&&x.profile_id!==user.id),myVotes=mine.filter(x=>x.match_id===m.id);
