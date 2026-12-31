@@ -8,7 +8,6 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/pooria-fc-updates'
     runs-on: ubuntu-latest
     steps:
       - name: Check out reviewed development branch
@@ -36,4 +35,5 @@ jobs:
         run: |
           supabase functions deploy pooria-auth \
             --project-ref mhdkrbwinbzlsldybdep \
-            --no-verify-jwt
+            --no-verify-jwt \
+            --yes
