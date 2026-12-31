@@ -2,6 +2,10 @@ name: Deploy POORIA FC auth function
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/deploy-pooria-auth.yml'
 
 permissions:
   contents: read
