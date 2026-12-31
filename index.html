@@ -30,8 +30,17 @@ footer{padding:24px;text-align:center;color:var(--muted);font-size:11px}
 <section id="loginView" class="login">
 <h2 id="loginTitle">ورود به POORIA FC</h2><p class="muted" id="loginHint">برای ورود، اطلاعات حساب خود را وارد کنید.</p>
 <label id="userLabel">نام کاربری</label><input id="username" value="admin" autocomplete="username">
-<label id="passLabel">رمز عبور</label><input id="password" type="password" value="1234" autocomplete="current-password">
-<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button></div><div class="notice" id="loginNotice">ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر</div><div id="loginError" class="warning"></div>
+<label id="passLabel">رمز عبور</label><input id="password" type="password" autocomplete="current-password">
+<div class="actions"><button type="button" onclick="login()" id="loginBtn">ورود</button><button type="button" class="secondary" onclick="toggleRecovery()">بازیابی رمز مدیر</button></div><div class="notice" id="loginNotice">ورود با نام کاربری و رمز حساب ساخته‌شده توسط مدیر</div><div id="loginError" class="warning"></div>
+</section>
+<section id="recoveryView" class="login hidden">
+<h2>بازیابی امن رمز مدیر</h2>
+<p class="muted">این فرم فقط با مجوز یک‌بارمصرف و معتبر مدیر کار می‌کند. مجوز پس از ۱۵ دقیقه منقضی می‌شود.</p>
+<label>کد بازیابی یک‌بارمصرف</label><input id="recoveryToken" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+<label>رمز جدید (حداقل ۱۲ نویسه)</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="12">
+<label>تکرار رمز جدید</label><input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="12">
+<div class="actions"><button type="button" onclick="resetManagerPassword()" id="recoverySubmit">ثبت رمز جدید</button><button type="button" class="secondary" onclick="toggleRecovery(false)">بازگشت به ورود</button></div>
+<div id="recoveryMessage" class="warning"></div>
 </section>
 <main id="appView" class="wrap hidden">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h2 id="welcome">داشبورد مدیر</h2><div class="muted" id="roleText"></div></div><span class="pill" id="seasonLabel">فصل جاری</span></div>
@@ -63,6 +72,36 @@ const fa={dashboard:'داشبورد',members:'بازیکنان و داوران',
 const en={dashboard:'Dashboard',members:'Players & Referees',sessions:'Sessions & Attendance',finance:'Tuition & Payments',matches:'Matches & Refereeing',reports:'Reports',myPanel:'My Panel',add:'Add',name:'Full name',username:'Username',password:'Password',role:'Role',player:'Player',referee:'Referee',team:'Team',black:'Black',white:'White',center:'Center referee',assistant:'Assistant referee',date:'Date',amount:'Amount (Toman)',description:'Description',attendance:'Present',absent:'Absent',guest:'Guest',active:'Active',inactive:'Inactive',actions:'Actions',save:'Save',delete:'Delete',paid:'Paid',owed:'Debt',goals:'Goals',assists:'Assists',yellow:'Yellow cards',red:'Red cards',result:'Result',opponent:'Opponent',report:'Report',create:'Create',session:'Session',status:'Status'};
 function T(k){return (lang==='fa'?fa:en)[k]||k}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toggleRecovery(show=true){
+  $('recoveryView').classList.toggle('hidden',!show);
+  $('loginView').classList.toggle('hidden',show);
+  $('recoveryMessage').textContent='';
+}
+async function resetManagerPassword(){
+  const token=$('recoveryToken').value.trim();
+  const password=$('recoveryPassword').value;
+  const confirmPassword=$('recoveryPasswordConfirm').value;
+  const message=$('recoveryMessage');
+  message.textContent='';
+  if(!/^[a-f0-9]{64}$/.test(token)){message.textContent='کد بازیابی معتبر نیست.';return}
+  if(password.length<12||password.length>128){message.textContent='رمز باید بین ۱۲ تا ۱۲۸ نویسه باشد.';return}
+  if(password!==confirmPassword){message.textContent='تکرار رمز با رمز جدید یکسان نیست.';return}
+  if(!pooriaSupabase){message.textContent='ارتباط با سرویس برقرار نیست؛ صفحه را دوباره بارگذاری کنید.';return}
+  const button=$('recoverySubmit');button.disabled=true;
+  try{
+    const {data,error}=await pooriaSupabase.functions.invoke('pooria-auth',{
+      body:{action:'reset_manager_password',password},
+      headers:{'x-pooria-recovery-token':token}
+    });
+    if(error||!data?.success)throw new Error(data?.error||error?.message||'Recovery failed');
+    $('recoveryToken').value='';
+    $('recoveryPassword').value='';
+    $('recoveryPasswordConfirm').value='';
+    message.textContent='رمز مدیر با موفقیت تغییر کرد. اکنون با نام کاربری admin و رمز جدید وارد شوید.';
+  }catch(e){
+    message.textContent='بازیابی انجام نشد. کد ممکن است منقضی یا قبلاً مصرف شده باشد؛ وضعیت را بررسی کنید.';
+  }finally{button.disabled=false}
+}
 async function login(){
  const un=$('username').value.trim().toLowerCase(), pw=$('password').value;
  $('loginError').textContent='';
