@@ -134,6 +134,7 @@ async function login(){
   user={id:profile.id,username:profile.username,name:profile.full_name,role:profile.role==='admin'?'manager':profile.role,active:true,team:'',refRole:'center'};
   $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('logout').classList.remove('hidden');
   if(user.role==='manager'){try{await loadCloudMembers()}catch(syncErr){$('loginError').textContent='ورود انجام شد، اما دریافت فهرست اعضا از سرور ناموفق بود: '+(syncErr.message||'خطا');}}
+  await pooriaLoadRatings();
   render();
  }catch(err){
   $('loginError').textContent=lang==='fa'?'نام کاربری یا رمز عبور اشتباه است، یا سرویس ورود آماده نیست.':'Login failed or authentication service is not ready.';
@@ -275,6 +276,124 @@ function renderMyPanel(){
  $('myPanel').innerHTML=`<div class="cols"><div class="card"><h2>${lang==='fa'?'اطلاعات حساب':'Account details'}</h2><p>${esc(user.name)}</p><p class="muted">${T(user.role)} · ${user.role==='player'?T(user.team):T(user.refRole)}</p></div><div class="card"><h2>${lang==='fa'?'سوابق حضور من':'My attendance'}</h2>${mine.map(x=>`<p>${esc(x.date)} · ${esc(x.title)} · <span class="success">${T(x.status==='present'?'attendance':'absent')}</span></p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'پرداخت‌های من':'My payments'}</h2>${pays.map(p=>`<p>${esc(p.date)} · ${Number(p.amount).toLocaleString('en-US')} تومان</p>`).join('')||'—'}</div><div class="card"><h2>${lang==='fa'?'گزارش‌های داوری':'Referee reports'}</h2>${m.map(x=>`<p>${esc(x.date)} · ${esc(x.result)} · ${esc(x.report)}</p>`).join('')||'—'}</div></div>
  ${user.role==='player'?db.matches.map(match=>`<div class="card" style="margin-top:12px"><b>${esc(match.date)} · ${esc(match.result)}</b>${pooriaVoteCard(match)}</div>`).join(''):''}`;
 }
+
+
+// POORIA FC cloud ratings UI. This layer is independent from the existing MVP vote.
+let pooriaRatingsData={matches:[],stats:[],ratings:[],received:[],eligible:[]};
+let pooriaRatingsError='';
+async function pooriaRatingsCall(payload){
+ if(!pooriaSupabase)throw new Error('ارتباط با Supabase برقرار نیست');
+ const result=await pooriaSupabase.functions.invoke('pooria-ratings',{body:payload});
+ if(result.error||!result.data?.success)throw new Error(result.data?.error||result.error?.message||'درخواست ناموفق بود');
+ return result.data;
+}
+async function pooriaLoadRatings(){
+ try{
+  const data=await pooriaRatingsCall({action:'list'});
+  pooriaRatingsData={matches:data.matches||[],stats:data.stats||[],ratings:data.ratings||[],received:data.received||[],eligible:data.eligible||[]};
+  pooriaRatingsError='';
+ }catch(e){pooriaRatingsError=String(e.message||e);console.error('POORIA ratings load failed',e)}
+}
+function pooriaAvg(rows){return rows.length?(rows.reduce((n,x)=>n+Number(x.rating||0),0)/rows.length).toFixed(2):'—'}
+function pooriaPeriodSummary(rows,matches){
+ const by={month:{},season:{},year:{}};
+ rows.forEach(r=>{
+  const m=matches.find(x=>x.id===r.match_id);if(!m)return;
+  const d=String(m.match_date||'');const month=d.slice(0,7),year=d.slice(0,4),season=m.season||'فصل جاری';
+  [[by.month,month],[by.season,season],[by.year,year]].forEach(pair=>{
+   if(!pair[0][pair[1]])pair[0][pair[1]]=[];
+   pair[0][pair[1]].push(r);
+  });
+ });
+ return by;
+}
+function pooriaRenderCloudAdmin(){
+ const players=db.users.filter(x=>x.role==='player'&&x.active);
+ const matches=pooriaRatingsData.matches||[],stats=pooriaRatingsData.stats||[],ratings=pooriaRatingsData.ratings||[];
+ let html='<div class="card" style="margin-top:14px"><h2>ثبت مسابقه برای امتیازدهی بازیکنان</h2><p class="muted">بازیکنان حاضر را انتخاب کنید. مهمان‌ها وارد رأی‌گیری نمی‌شوند. رأی بهترین بازیکن زمین مستقل و بدون تغییر باقی می‌ماند.</p>';
+ if(pooriaRatingsError)html+='<p class="warning">خطای دریافت اطلاعات امتیازدهی: '+esc(pooriaRatingsError)+'</p>';
+ html+='<form onsubmit="pooriaCreateCloudMatch(event)"><div class="formrow"><div><label>تاریخ مسابقه</label><input type="date" name="match_date" required></div><div><label>نتیجه</label><input name="result" placeholder="۳ - ۲" required></div><div><label>تیم برنده</label><select name="winner"><option value="black">مشکی</option><option value="white">سفید</option><option value="draw">مساوی</option></select></div><div><label>نام فصل</label><input name="season" value="'+esc(db.season||'فصل جاری')+'"></div><div><label>داور</label><input name="referee"></div></div><label>گزارش مسابقه</label><textarea name="report" rows="2"></textarea><label>بازیکنان حاضر (اصلی و ذخیره)</label><div class="formrow">';
+ players.forEach(p=>{html+='<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="attendee" value="'+esc(p.id)+'" style="width:auto"> '+esc(p.name)+' <span class="muted">'+esc(p.team||'')+'</span></label>'});
+ html+='</div><button type="submit" style="margin-top:12px">ثبت مسابقه و فعال‌سازی رأی‌دهی</button></form></div>';
+ matches.forEach(m=>{
+  const ms=stats.filter(s=>s.match_id===m.id);
+  const mr=ratings.filter(x=>x.match_id===m.id);
+  html+='<div class="card" style="margin-top:12px"><h3>'+esc(m.match_date)+' · '+esc(m.result)+' · '+(m.ratings_closed?'رأی‌دهی بسته':'رأی‌دهی باز')+'</h3><p class="muted">'+esc(m.season||'')+' · '+esc(m.referee||'')+' · تعداد رأی: '+mr.length+'</p><div class="scroll"><table><tr><th>بازیکن</th><th>میانگین نمره</th><th>تعداد رأی</th><th>گل</th><th>پاس گل</th><th>زرد</th><th>قرمز</th></tr>';
+  ms.forEach(s=>{
+   const name=s.players?.full_name||db.users.find(u=>String(u.id)===String(s.players?.profile_id))?.name||'بازیکن';
+   const rs=mr.filter(x=>x.target_player_id===s.player_id);
+   html+='<tr><td>'+esc(name)+'</td><td>'+pooriaAvg(rs)+'</td><td>'+rs.length+'</td><td><input id="pg-'+m.id+'-'+s.player_id+'" type="number" min="0" value="'+Number(s.goals||0)+'" style="width:65px"></td><td><input id="pa-'+m.id+'-'+s.player_id+'" type="number" min="0" value="'+Number(s.assists||0)+'" style="width:65px"></td><td><input id="py-'+m.id+'-'+s.player_id+'" type="number" min="0" value="'+Number(s.yellow_cards||0)+'" style="width:65px"></td><td><input id="pr-'+m.id+'-'+s.player_id+'" type="number" min="0" value="'+Number(s.red_cards||0)+'" style="width:65px"></td></tr>';
+  });
+  html+='</table></div><div class="actions"><button class="small" onclick="pooriaSaveCloudStats(\''+m.id+'\')">ذخیره آمار گل و کارت‌ها</button>';
+  if(!m.ratings_closed)html+='<button class="small secondary" onclick="pooriaCloseCloudRatings(\''+m.id+'\')">بستن رأی‌دهی</button>';
+  html+='</div></div>';
+ });
+ const allStats=stats, allRatings=ratings;
+ const targetIds=[...new Set(allStats.map(x=>x.player_id))];
+ if(matches.length){
+  html+='<div class="card" style="margin-top:14px"><h2>میانگین و آمار تجمعی بازیکنان</h2><div class="scroll"><table><tr><th>بازیکن</th><th>میانگین کل</th><th>تعداد رأی</th><th>گل</th><th>پاس گل</th><th>زرد</th><th>قرمز</th></tr>';
+  targetIds.forEach(pid=>{
+   const s=allStats.filter(x=>x.player_id===pid),rs=allRatings.filter(x=>x.target_player_id===pid),p=s[0]?.players;
+   html+='<tr><td>'+esc(p?.full_name||'بازیکن')+'</td><td>'+pooriaAvg(rs)+'</td><td>'+rs.length+'</td><td>'+s.reduce((n,x)=>n+Number(x.goals||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.assists||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.yellow_cards||0),0)+'</td><td>'+s.reduce((n,x)=>n+Number(x.red_cards||0),0)+'</td></tr>';
+  });
+  html+='</table></div></div>';
+ }
+ $('matches').insertAdjacentHTML('beforeend',html);
+}
+async function pooriaCreateCloudMatch(e){
+ e.preventDefault();const f=new FormData(e.target),ids=f.getAll('attendee');
+ if(ids.length<2){alert('حداقل دو بازیکن حاضر را انتخاب کنید.');return}
+ const button=e.target.querySelector('button[type="submit"]');button.disabled=true;
+ try{
+  await pooriaRatingsCall({action:'create_match',match_date:f.get('match_date'),result:f.get('result'),winner:f.get('winner'),season:f.get('season'),referee:f.get('referee'),report:f.get('report'),attendee_profile_ids:ids});
+  await pooriaLoadRatings();renderMatches();alert('مسابقه در پایگاه داده ثبت شد و رأی‌دهی بازیکنان فعال است.');
+ }catch(err){alert('ثبت مسابقه ناموفق بود: '+String(err.message||err))}
+ finally{button.disabled=false}
+}
+async function pooriaSaveCloudStats(matchId){
+ const rows=(pooriaRatingsData.stats||[]).filter(x=>x.match_id===matchId).map(s=>({player_id:s.player_id,goals:Number(document.getElementById('pg-'+matchId+'-'+s.player_id)?.value||0),assists:Number(document.getElementById('pa-'+matchId+'-'+s.player_id)?.value||0),yellow_cards:Number(document.getElementById('py-'+matchId+'-'+s.player_id)?.value||0),red_cards:Number(document.getElementById('pr-'+matchId+'-'+s.player_id)?.value||0)}));
+ try{await pooriaRatingsCall({action:'save_stats',match_id:matchId,stats:rows});await pooriaLoadRatings();renderMatches();alert('آمار مسابقه ذخیره شد.')}catch(e){alert('ذخیره آمار ناموفق بود: '+String(e.message||e))}
+}
+async function pooriaCloseCloudRatings(matchId){
+ if(!confirm('پس از بستن، امکان ثبت یا تغییر نمره این مسابقه وجود ندارد. ادامه می‌دهید؟'))return;
+ try{await pooriaRatingsCall({action:'close_ratings',match_id:matchId});await pooriaLoadRatings();renderMatches()}catch(e){alert('بستن رأی‌دهی ناموفق بود: '+String(e.message||e))}
+}
+function pooriaRenderPlayerRatings(){
+ const matches=pooriaRatingsData.matches||[],eligible=pooriaRatingsData.eligible||[],mine=pooriaRatingsData.ratings||[],received=pooriaRatingsData.received||[],stats=pooriaRatingsData.stats||[];
+ let html='<div class="card" style="margin-top:14px"><h2>امتیازهای من و رأی‌دهی مسابقات</h2>';
+ if(pooriaRatingsError)html+='<p class="warning">دریافت اطلاعات امتیازدهی ناموفق بود: '+esc(pooriaRatingsError)+'</p>';
+ const total=received.length;
+ html+='<p>میانگین کل نمره‌های دریافتی: <b>'+pooriaAvg(received)+'</b> از ۵ · تعداد رأی: '+total+'</p>';
+ const periods=pooriaPeriodSummary(received,matches);
+ [['ماهانه',periods.month],['فصلی',periods.season],['سالانه',periods.year]].forEach(pair=>{
+  html+='<h3 style="margin-top:12px">'+pair[0]+'</h3><div class="scroll"><table><tr><th>بازه</th><th>میانگین</th><th>تعداد رأی</th></tr>';
+  Object.keys(pair[1]).sort().reverse().forEach(k=>html+='<tr><td>'+esc(k)+'</td><td>'+pooriaAvg(pair[1][k])+'</td><td>'+pair[1][k].length+'</td></tr>');
+  html+='</table></div>';
+ });
+ matches.forEach(m=>{
+  const s=stats.find(x=>x.match_id===m.id)||{},myReceived=received.filter(x=>x.match_id===m.id),eligibleHere=eligible.filter(x=>x.match_id===m.id&&x.profile_id!==user.id),myVotes=mine.filter(x=>x.match_id===m.id);
+  html+='<div class="card" style="margin-top:12px"><h3>'+esc(m.match_date)+' · '+esc(m.result)+'</h3><p class="muted">میانگین دریافتی این مسابقه: '+pooriaAvg(myReceived)+' · رأی دریافتی: '+myReceived.length+' · گل '+Number(s.goals||0)+' · پاس گل '+Number(s.assists||0)+' · زرد '+Number(s.yellow_cards||0)+' · قرمز '+Number(s.red_cards||0)+'</p>';
+  if(m.ratings_closed)html+='<p class="warning">رأی‌دهی این مسابقه بسته شده است.</p>';
+  else{
+   html+='<p class="muted">به هر بازیکن حاضر دیگر از ۱ تا ۵ نمره بدهید. می‌توانید تا زمان بسته‌شدن رأی‌دهی نمره را تغییر دهید.</p><div class="scroll"><table><tr><th>بازیکن</th><th>نمره شما</th><th>ثبت</th></tr>';
+   eligibleHere.forEach(p=>{
+    const old=myVotes.find(x=>x.target_player_id===p.player_id);
+    html+='<tr><td>'+esc(p.name)+'</td><td><select id="rating-'+m.id+'-'+p.player_id+'" style="width:90px">'+[1,2,3,4,5].map(n=>'<option value="'+n+'" '+(Number(old?.rating)===n?'selected':'')+'>'+n+'</option>').join('')+'</select></td><td><button class="small" onclick="pooriaSavePlayerRating(\''+m.id+'\',\''+p.player_id+'\')">'+(old?'تغییر نمره':'ثبت نمره')+'</button></td></tr>';
+   });
+   html+='</table></div>';
+  }
+  html+='</div>';
+ });
+ html+='</div>';$('myPanel').insertAdjacentHTML('beforeend',html);
+}
+async function pooriaSavePlayerRating(matchId,targetId){
+ const value=Number(document.getElementById('rating-'+matchId+'-'+targetId)?.value);
+ try{await pooriaRatingsCall({action:'save_rating',match_id:matchId,target_player_id:targetId,rating:value});await pooriaLoadRatings();renderMyPanel()}catch(e){alert('ثبت نمره ناموفق بود: '+String(e.message||e))}
+}
+const pooriaOriginalRenderMatches=renderMatches;
+renderMatches=function(){pooriaOriginalRenderMatches();if(user?.role==='manager')pooriaRenderCloudAdmin()};
+const pooriaOriginalRenderMyPanel=renderMyPanel;
+renderMyPanel=function(){pooriaOriginalRenderMyPanel();if(user?.role==='player')pooriaRenderPlayerRatings()};
 
 const POORIA_SUPABASE_URL='https://mhdkrbwinbzlsldybdep.supabase.co';
 const POORIA_SUPABASE_PUBLISHABLE_KEY='sb_publishable_-klBe3s6fAGGjnRY_iOp8Q_RLwR8V7P';
