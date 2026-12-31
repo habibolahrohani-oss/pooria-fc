@@ -195,7 +195,21 @@ async function addMember(e){
 function setSeason(){db.season=$('seasonInput').value||'فصل جاری';save()}
 function editMember(id){const x=db.users.find(u=>u.id===id);const n=prompt('نام جدید / New name',x.name);if(n===null)return;x.name=n;const team= x.role==='player'?prompt('Team: black / white',x.team||'black'):null;if(team!==null&&['black','white',''].includes(team))x.team=team;save()}
 function toggleMember(id){const x=db.users.find(u=>u.id===id);x.active=!x.active;save()}
-function removeMember(id){if(confirm('حذف شود؟ / Delete?')){db.users=db.users.filter(x=>x.id!==id);save()}}
+async function removeMember(id){
+ const member=db.users.find(x=>String(x.id)===String(id));
+ if(!member)return;
+ if(!confirm('این عضو از همه دستگاه‌ها حذف می‌شود. مطمئن هستید؟ / Delete this member from all devices?'))return;
+ if(!pooriaSupabase){alert('اتصال به سرور برقرار نیست؛ حذف انجام نشد.');return}
+ try{
+  const {data,error}=await pooriaSupabase.functions.invoke('pooria-auth',{body:{action:'delete_member',user_id:String(id)}});
+  if(error||!data?.success)throw new Error(data?.error||error?.message||'Delete failed');
+  db.users=db.users.filter(x=>String(x.id)!==String(id));
+  save();
+  alert('عضو از سرور و فهرست این دستگاه حذف شد.');
+ }catch(err){
+  alert('حذف انجام نشد: '+String(err?.message||err));
+ }
+}
 function renderSessions(){const people=db.users.filter(x=>x.role!=='manager');$('sessions').innerHTML=`<div class="card"><h2>${lang==='fa'?'ثبت جلسه جدید':'Create session'}</h2><form onsubmit="addSession(event)"><div class="formrow"><div><label>${T('date')}</label><input name="date" type="date" required></div><div><label>${lang==='fa'?'عنوان یا شماره جلسه':'Session title/number'}</label><input name="title" placeholder="جلسه ۱" required></div></div><button>${T('create')}</button></form></div>${db.sessions.map(s=>`<div class="card" style="margin-top:12px"><h2>${esc(s.title)} · ${esc(s.date)}</h2><div class="scroll"><table><tr><th>${T('name')}</th><th>${T('team')}</th><th>${T('attendance')}</th></tr>${s.attendance.map(a=>{let p=db.users.find(x=>x.id===a.id);return `<tr><td>${esc(a.name||p?.name||'مهمان')}</td><td>${T(a.team||'—')}</td><td><select onchange="setAttendance('${s.id}','${a.id}',this.value)"><option value="present" ${a.status==='present'?'selected':''}>${T('attendance')}</option><option value="absent" ${a.status==='absent'?'selected':''}>${T('absent')}</option></select></td></tr>`}).join('')}</table></div><div class="actions"><button class="small secondary" onclick="addGuest('${s.id}')">${lang==='fa'?'افزودن مهمان':'Add guest'}</button><button class="small danger" onclick="removeSession('${s.id}')">${T('delete')}</button></div></div>`).join('')}`}
 function addSession(e){e.preventDefault();const f=new FormData(e.target);const list=db.users.filter(x=>x.active&&x.role!=='manager');db.sessions.unshift({id:'s'+Date.now(),date:f.get('date'),title:f.get('title'),attendance:list.map(x=>({id:x.id,name:x.name,team:x.team||x.refRole,status:'present'}))});save()}
 function setAttendance(sid,id,status){const s=db.sessions.find(x=>x.id===sid),a=s.attendance.find(x=>x.id===id);if(a)a.status=status;save()}
